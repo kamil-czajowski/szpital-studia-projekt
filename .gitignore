@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+
+# Klucze prywatne (PKI z etapu 3) nigdy nie trafiają do repozytorium
+*.key
+**/private/
