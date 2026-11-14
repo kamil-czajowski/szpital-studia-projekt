@@ -6,6 +6,11 @@
 
 - Pozycja w tabeli to **klasa aktywów** (np. „czujniki Δp sal – 12 szt.”), a nie pojedyncze urządzenie. Dla dużego szpitala to jedyny czytelny poziom szczegółowości na etapie architektury.
 - Inwentaryzacja obejmuje urządzenia, aplikacje, **dane** (nastawy, harmonogramy) oraz urządzenia sieciowe, bo wszystkie mogą być celem ataku.
+- **Adresy IP i MAC** podajemy tam, gdzie aktywo ma interfejs sieciowy (tabela „Adresacja” w § 4):
+  - *stan obecny* – wszystko w jednej płaskiej podsieci **192.168.10.0/24**, routowanej z sieci IT; ESP32 dostają adresy z DHCP przez Wi-Fi, a modem GSM dostawcy (`GAZ-08`) wykryliśmy dopiero skanem,
+  - *docelowo* – podsieć VLAN strefy wg [06-schemat-sieci.md](06-schemat-sieci.md#2-plan-vlan-i-adresacji) (trzeci oktet = numer VLAN); te adresy są w regułach zapory FW-2,
+  - urządzenia na magistralach szeregowych mają zamiast MAC adres na magistrali (BACnet MS/TP MAC, Modbus RTU ID), a czujniki analogowe (4–20 mA, 0–10 V) i dane – żadnego adresu,
+  - adresy MAC są **przykładowe**, z puli dokumentacyjnej `00:00:5E:00:53:xx` (RFC 7042); pierwsza cyfra ostatniego bajtu odpowiada strefie (`5x` – Z5, `6x`/`7x` – Z6, `8x` – Z7…). W realnym wdrożeniu MAC-i odczytuje się z tablic MAC przełączników lub pasywnym skanem; dla Z5, Z6 i Z9 są listą dozwolonych urządzeń dla 802.1X/MAB.
 - Źródło prawdy: [`inwentaryzacja/aktywa.csv`](../inwentaryzacja/aktywa.csv). Tabele poniżej są generowane skryptem – **nie edytuj ich ręcznie** (patrz § 6).
 
 ## 2. Konwencja identyfikatorów
@@ -132,6 +137,62 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **IT-01** | System HIS (system informacji szpitalnej) | 1 | L3 | Z1 | HTTPS 443 | 3 | 3 | 3 | 2 | 🟠 K2 | ≤ 4 h |
 | **IT-02** | Stacje robocze i sieć biurowa (w tym biuro DT) | ok. 1500 | L3 | Z1 | Różne | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
 | **EXT-01** | Platforma Edge Impulse (chmura) | — | L3 | Z0 | HTTPS 443 (tylko ze środowiska deweloperskiego) | 2 | 2 | 1 | 1 | 🟡 K3 | > 24 h |
+
+#### Adresacja: IP i MAC
+
+| ID | Aktywo | Szt. | IP – stan obecny (płaska sieć) | IP – docelowo (VLAN strefy) | MAC / adres na magistrali |
+|---|---|---:|---|---|---|
+| **HVK-01** | Czujniki różnicy ciśnień Δp (sale operacyjne i izolatki) | 12 | — (analogowe 4–20 mA) | — | — |
+| **HVK-02** | Czujniki temperatury, wilgotności i Δp filtrów HEPA | 17 | — (4–20 mA do sterowników) | — | — |
+| **HVK-03** | Siłowniki przepustnic i regulatory VAV (nawiew/wywiew) | 24 | — (0–10 V z HVK-05) | — | — |
+| **HVK-04** | Wentylatory central AHU-OR1…OR4 i AHU-IZ z falownikami | 10 | — (Modbus RTU za HVK-06) | — | Modbus RTU ID 1–10 |
+| **HVK-05** | Sterowniki pomieszczeniowe sal (regulacja Δp i przepływu) | 12 | — (MS/TP za routerem 192.168.10.36) | — (MS/TP za routerem 10.50.0.30) | BACnet MS/TP MAC 1–12 |
+| **HVK-06** | Sterowniki DDC/PLC central AHU-OR1…OR4 i AHU-IZ | 5 | 192.168.10.31–.35; router MS/TP .36 | 10.50.0.21–.25; router MS/TP .30 | 00:00:5E:00:53:51–55; router :56 |
+| **HVK-07** | Panele HMI sal operacyjnych (panel chirurga) | 8 | 192.168.10.41–.48 | 10.50.0.41–.48 | 00:00:5E:00:53:58–5F |
+| **HVK-08** | Brama protokołów GW-HVK (BACnet/IP → MQTT) | 1 | 192.168.10.30 | 10.50.0.10 | 00:00:5E:00:53:50 |
+| **HVK-09** | Nastawy i definicje trybów pracy sal (operacja / dyżur / septyczny) | — | — (dane) | — | — |
+| **GAZ-01** | Zbiornik ciekłego tlenu (VIE) z parownikami | 1 | — (analogowe 4–20 mA) | — | — |
+| **GAZ-02** | Rampy butlowe O₂ (zasilanie rezerwowe) z automatycznym przełączaniem | 2 | — (styki bezpotencjałowe) | — | — |
+| **GAZ-03** | Przetworniki ciśnienia O₂ w strefowych skrzynkach zaworowych | 10 | — (analogowe 4–20 mA) | — | — |
+| **GAZ-04** | Panele alarmowe gazów medycznych (strefowe + centralny) | 11 | 192.168.10.51–.61 | 10.60.0.21–.31 | 00:00:5E:00:53:61–6B |
+| **GAZ-05** | Węzły IoT ESP32 – ciśnienie O₂ (monitoring nadzorczy, Edge AI) | 10 | DHCP 192.168.10.150–.199 (Wi-Fi, adresy zmienne) | 10.60.0.101–.110 | 00:00:5E:00:53:70–79 |
+| **GAZ-06** | Węzły IoT ESP32 – stężenie O₂ w powietrzu | 4 | DHCP 192.168.10.150–.199 (Wi-Fi, adresy zmienne) | 10.60.0.121–.124 | 00:00:5E:00:53:7A–7D |
+| **GAZ-07** | Brama protokołów GW-GAZ (Modbus → MQTT) | 1 | 192.168.10.50 | 10.60.0.10 | 00:00:5E:00:53:60 |
+| **GAZ-08** | Modem telemetryczny dostawcy tlenu (GSM/LTE) | 1 | 192.168.10.250 (wykryty skanem, nieudokumentowany) | — (odłączony od sieci Z6) | 00:00:5E:00:53:7F |
+| **ZAS-01** | Agregaty prądotwórcze ze sterownikami | 2 | 192.168.10.71–.72 | 10.70.0.21–.22 | 00:00:5E:00:53:81–82 |
+| **ZAS-02** | Rozdzielnica główna z SZR (samoczynne załączanie rezerwy) | 1 | 192.168.10.73 | 10.70.0.23 | 00:00:5E:00:53:83 |
+| **ZAS-03** | UPS bloku operacyjnego i OIOM | 4 | 192.168.10.74–.77 | 10.70.0.31–.34 | 00:00:5E:00:53:84–87 |
+| **ZAS-04** | Brama protokołów GW-ZAS (Modbus/SNMP → MQTT) | 1 | 192.168.10.70 | 10.70.0.10 | 00:00:5E:00:53:80 |
+| **ZAS-05** | Harmonogramy testów i przeglądów agregatów | — | — (dane) | — | — |
+| **HVO-01** | Sterowniki DDC central ogólnych (oddziały, administracja) | 20 | 192.168.10.81–.100 | 10.80.0.21–.40 | 00:00:5E:00:53:91–A4 |
+| **HVO-02** | Czujniki i siłowniki HVAC ogólnego | ok. 300 | — (0–10 V / BACnet MS/TP za HVO-01) | — | — |
+| **HVO-03** | Brama protokołów GW-HVO (BACnet → MQTT) | 1 | 192.168.10.80 | 10.80.0.10 | 00:00:5E:00:53:90 |
+| **KD-01** | Kontrolery kontroli dostępu | 12 | 192.168.10.111–.122 | 10.90.0.21–.32 | 00:00:5E:00:53:B1–BC |
+| **KD-02** | Kontaktrony drzwi pomieszczeń krytycznych | 6 | — (wejście cyfrowe KD-01) | — | — |
+| **KD-03** | Serwer kontroli dostępu | 1 | 192.168.10.110 | 10.90.0.10 | 00:00:5E:00:53:B0 |
+| **OT-01** | Broker MQTT (Mosquitto) – klaster 2 węzłów | 2 | 192.168.10.10–.11 | VIP 10.30.0.10; węzły .11, .12 | 00:00:5E:00:53:30–31 |
+| **OT-02** | Node-RED – integracja, logika BMS, dashboard operatora | 1 (+1 rezerwowy) | 192.168.10.12 | 10.30.0.20 (rezerwa przejmuje adres) | 00:00:5E:00:53:32; rezerwa :33 |
+| **OT-03** | Historian szeregów czasowych (InfluxDB) | 1 | 192.168.10.13 | 10.30.0.30 | 00:00:5E:00:53:34 |
+| **OT-04** | PKI OT – Root CA (offline) i Issuing CA | 2 | — (nie istnieje) | Issuing CA 10.30.0.40; Root CA offline, bez sieci | 00:00:5E:00:53:35 (Issuing CA) |
+| **OT-05** | Serwer czasu NTP (stratum 1, odbiornik GNSS) | 1 | — (nie istnieje; czas z Internetu) | 10.30.0.5 | 00:00:5E:00:53:36 |
+| **OT-06** | Serwer kopii zapasowych OT | 1 | — (nie istnieje; kopie na udziale IT) | 10.30.0.50 | 00:00:5E:00:53:37 |
+| **NAD-01** | Stacje operatorskie BMS | 2 | 192.168.10.20–.21 | 10.40.0.11–.12 | 00:00:5E:00:53:40–41 |
+| **NAD-02** | Stacja inżynierska (EWS) | 1 | 192.168.10.25 | 10.40.0.20 | 00:00:5E:00:53:42 |
+| **MON-01** | Edge AI „Strażnik” (ESP32-S3, model TinyML) | 1 | — (nie istnieje) | 10.100.0.10 | 00:00:5E:00:53:C0 |
+| **MON-02** | Lokalny sygnalizator alarmu (syrena, lampa, przekaźnik) | 2 | — (GPIO z MON-01) | — | — |
+| **MON-03** | Kolektor logów / SIEM OT | 1 | — (nie istnieje) | 10.100.0.20 | 00:00:5E:00:53:C1 |
+| **MON-04** | Pasywny sensor IDS OT (SPAN/TAP) | 1 | — (nie istnieje) | — (nasłuch SPAN bez IP) | — |
+| **DMZ-01** | Broker MQTT w IDMZ (replika tylko-do-odczytu) | 1 | — (nie istnieje) | 172.20.0.10 | 00:00:5E:00:53:20 |
+| **DMZ-02** | Jump host / bastion zdalnego dostępu | 1 | — (nie istnieje) | 172.20.0.20 | 00:00:5E:00:53:21 |
+| **DMZ-03** | Serwer dystrybucji aktualizacji i sygnatur AV | 1 | — (nie istnieje) | 172.20.0.30 | 00:00:5E:00:53:22 |
+| **DMZ-04** | Reverse proxy + dashboard tylko-do-odczytu dla IT | 1 | — (nie istnieje) | 172.20.0.40 | 00:00:5E:00:53:23 |
+| **NET-01** | Zapora brzegowa FW-1 (Internet/IT ↔ IDMZ, VPN z MFA) | 2 (HA) | adresy sieci IT (poza zakresem) | 172.20.0.1 (strona IDMZ, VIP klastra) | 00:00:5E:00:53:10–11 |
+| **NET-02** | Zapora OT FW-2 z DPI protokołów przemysłowych | 2 (HA) | — (nie istnieje) | bramy .1 w VLAN 30–110; 172.20.0.254; zarządzanie 10.110.0.2–.3 | 00:00:5E:00:53:D1–D2 |
+| **NET-03** | Przełączniki zarządzalne OT (rdzeń + dostęp; VLAN, 802.1X/MAB) | 15 | — (przełączniki niezarządzalne, bez IP) | 10.110.0.21–.35 (zarządzanie) | 00:00:5E:00:53:E1–EF |
+| **NET-04** | Stacja zarządzania siecią (OOB) | 1 | — (nie istnieje) | 10.110.0.10 | 00:00:5E:00:53:D0 |
+| **IT-01** | System HIS (system informacji szpitalnej) | 1 | 10.10.0.0/16 (sieć IT) | 10.10.0.0/16 (bez zmian) | — (poza zakresem) |
+| **IT-02** | Stacje robocze i sieć biurowa (w tym biuro DT) | ok. 1500 | 10.10.0.0/16 (sieć IT) | 10.10.0.0/16 (bez zmian) | — (poza zakresem) |
+| **EXT-01** | Platforma Edge Impulse (chmura) | — | adresy publiczne (chmura) | adresy publiczne (chmura) | — |
 
 #### Szczegóły: dane, właściciel, uzasadnienie krytyczności, słabości stanu obecnego
 

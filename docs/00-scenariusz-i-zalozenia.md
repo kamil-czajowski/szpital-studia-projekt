@@ -66,7 +66,7 @@ Scenariusz opisuje szpital, który *zintegrował* BMS z infrastrukturą medyczn�
 
 | ID | Słabość stanu obecnego |
 |---|---|
-| S-01 | Sieć płaska: BMS, HVAC krytyczny, gazy i zasilanie w jednym segmencie, z trasą routingu z sieci biurowej |
+| S-01 | Sieć płaska: BMS, HVAC krytyczny, gazy i zasilanie w jednym segmencie (192.168.10.0/24), z trasą routingu z sieci biurowej |
 | S-02 | MQTT na porcie 1883 bez TLS, `allow_anonymous true`, brak ACL; bramy współdzielą konta |
 | S-03 | Protokoły obiektowe bez uwierzytelnienia (BACnet, Modbus, SNMP v2c) – każdy host w sieci może zapisać nastawy |
 | S-04 | Node-RED z edytorem bez logowania; stacja inżynierska z dostępem do Internetu i TeamViewerem dla serwisu |

@@ -104,6 +104,17 @@ def render(rows: list[dict[str, str]]) -> str:
         ]) + " |")
     out.append("")
 
+    out.append("#### Adresacja: IP i MAC")
+    out.append("")
+    out.append("| ID | Aktywo | Szt. | IP – stan obecny (płaska sieć) | IP – docelowo (VLAN strefy) | MAC / adres na magistrali |")
+    out.append("|---|---|---:|---|---|---|")
+    for r in rows:
+        out.append("| " + " | ".join([
+            f"**{r['id']}**", cell(r["nazwa"]), cell(r["ilosc"]),
+            cell(r["ip_obecny"]), cell(r["ip_docelowy"]), cell(r["mac"]),
+        ]) + " |")
+    out.append("")
+
     out.append("#### Szczegóły: dane, właściciel, uzasadnienie krytyczności, słabości stanu obecnego")
     out.append("")
     out.append("| ID | Typ | Lokalizacja | Przetwarzane dane | Właściciel | Uzasadnienie krytyczności | Stan obecny – słabości |")

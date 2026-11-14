@@ -9,7 +9,7 @@ flowchart TB
     INET(("Internet")):::ext
     IT["Sieć IT szpitala<br/>HIS · ok. 1500 stacji · poczta"]:::ext
     SERW["Serwisant zewnętrzny"]:::ext
-    FLAT["<b>Płaska sieć BMS – jeden segment</b><br/>trasa z sieci IT · brak zapory i VLAN-ów"]:::flat
+    FLAT["<b>Płaska sieć BMS – jeden segment 192.168.10.0/24</b><br/>trasa z sieci IT · brak zapory i VLAN-ów"]:::flat
     DOST["Dostawca tlenu"]:::ext
     SRV["Serwery BMS<br/>broker MQTT :1883 anonimowy, bez TLS i ACL<br/>Node-RED bez logowania"]:::crit
     EWS["Stacja inżynierska<br/>poczta · Internet · TeamViewer"]:::crit

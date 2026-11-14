@@ -155,6 +155,8 @@ Uwagi do schematu:
 
 Konwencja: **numer VLAN = numer strefy × 10**, trzeci oktet adresu = numer VLAN – łatwo rozpoznać strefę po adresie w logach i w Wiresharku.
 
+Stan obecny to jedna podsieć 192.168.10.0/24. Adresy każdego aktywa przed i po migracji oraz MAC-e: [inwentaryzacja, tabela „Adresacja”](01-inwentaryzacja-aktywow.md#adresacja-ip-i-mac).
+
 ## 3. Reguły zapory FW-2 (IDMZ ↔ OT i między strefami OT)
 
 Reguły są przetwarzane od góry; ostatnia reguła blokuje i loguje wszystko inne.
@@ -196,7 +198,7 @@ Dodatkowo na FW-2: limit nowych połączeń do TCP 8883 na źródło (ochrona br
 
 | Środek | Przeciw czemu | Gdzie |
 |---|---|---|
-| 802.1X (EAP-TLS), a dla starszych urządzeń MAB z listą MAC | Podłączenie obcego urządzenia do gniazda w sali lub korytarzu | Z5, Z6, Z9 |
+| 802.1X (EAP-TLS), a dla starszych urządzeń MAB z listą MAC z [inwentaryzacji](01-inwentaryzacja-aktywow.md#adresacja-ip-i-mac) | Podłączenie obcego urządzenia do gniazda w sali lub korytarzu | Z5, Z6, Z9 |
 | Wyłączone nieużywane porty w VLAN 999, port security | Jak wyżej | wszystkie strefy OT |
 | DHCP snooping, Dynamic ARP Inspection, IP Source Guard | ARP spoofing i MITM wewnątrz strefy | wszystkie strefy OT |
 | Storm control (rozgłoszenia i multicast) | Burza rozgłoszeniowa jako DoS – progi dobrane do ruchu BACnet Who-Is | Z5, Z8 |
