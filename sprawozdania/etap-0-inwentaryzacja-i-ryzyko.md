@@ -27,7 +27,7 @@ Poznanie środowiska, identyfikacja zasobów i ocena ryzyka dla szpitala wojewó
 
 Adresy to stan zastany: wszystkie urządzenia w **jednej podsieci 192.168.10.0/24**, routowanej z sieci biurowej. MAC-i są przykładowe (pula dokumentacyjna RFC 7042). Adresy docelowe po podziale na VLAN-y: [docs/01](../docs/01-inwentaryzacja-aktywow.md#adresacja-ip-i-mac).
 
-Pełna inwentaryzacja (51 klas aktywów, ocena C/I/A/S, protokoły, adresy IP/MAC, właściciele): [aktywa.csv](../inwentaryzacja/aktywa.csv) · [docs/01](../docs/01-inwentaryzacja-aktywow.md).
+Pełna inwentaryzacja (54 klasy aktywów, ocena C/I/A/S, protokoły, adresy IP/MAC, właściciele): [aktywa.csv](../inwentaryzacja/aktywa.csv) · [docs/01](../docs/01-inwentaryzacja-aktywow.md).
 
 ## Ocena ryzyka zastanego
 

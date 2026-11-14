@@ -66,3 +66,10 @@
 - **Kontekst:** modem dostawcy (GAZ-08) jest podłączony do sieci Z6 i omija wszystkie zapory.
 - **Decyzja:** modem odłączamy od sieci Z6; poziom LOX trafia mostem do IDMZ, a dostawca pobiera go przez API (HTTPS z certyfikatem klienta). Jeśli umowa wymaga własnej telemetrii dostawcy, modem dostaje sygnał tylko z osobnego czujnika dostawcy, bez połączenia z siecią szpitala.
 - **Konsekwencje:** usuwamy R-07; potrzebne aneksowanie umowy z dostawcą.
+
+## ADR-11. Zapasowa ścieżka alarmowa GSM dla stref K1 (Z5, Z6, Z7)
+
+- **Kontekst:** alarmy krytyczne (spadek ciśnienia O₂, utrata Δp sali, awaria zasilania) docierają do dyżurnych przez sieć OT i dashboard. Ransomware, DoS albo awaria FW-2 lub brokera (R-03, R-04) „oślepia” nadzór: procesy działają lokalnie (ADR-05), ale poza salą i rozdzielnią nikt nie wie o alarmie.
+- **Decyzja:** w każdej strefie K1 moduł GSM (HVK-10, GAZ-09, ZAS-06). Dostaje alarmy stykami z wyjść przekaźnikowych paneli i sterowników (przewidzianych przez producenta – bez ingerencji w wyrób medyczny) i wysyła SMS oraz połączenie głosowe do stałej listy dyżurnych DT. Kanał C-14: bez IP i bez wpięcia w LAN strefy, tylko wychodzący, przychodzące SMS i połączenia ignorowane, konfiguracja tylko lokalnie; dual-SIM (2 operatorów), codzienny SMS testowy, zasilanie z UPS + akumulator.
+- **Alternatywy:** (a) router LTE z VPN wpięty w sieć strefy – odrzucony: nowy kanał IP do strefy SL-T 4, czyli powtórka GAZ-08; (b) zapasowe łącze LTE na FW-1 – podnosi dostępność VPN i API dostawcy, ale nie pomaga przy awarii sieci OT; (c) wykorzystanie modemu dostawcy GAZ-08 – odrzucone: obce urządzenie o nieznanej konfiguracji.
+- **Konsekwencje:** alarm wychodzi nawet przy całkowitej awarii sieci OT, a z sieci GSM nie ma drogi do strefy, więc SL-T 4 nie spada. Zagłuszenie GSM odbiera tylko zapas (podstawowa ścieżka działa), fałszywy SMS kończy się sprawdzeniem na miejscu. Świadome odstępstwo od Purdue: P-05 w [03](03-model-purdue.md#3-zasada-komunikacji-i-odstępstwa).

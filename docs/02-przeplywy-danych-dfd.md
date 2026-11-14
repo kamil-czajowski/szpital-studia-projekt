@@ -146,7 +146,7 @@ flowchart LR
     style B10 fill:#f0fdf4,stroke:#16a34a,stroke-width:2px,stroke-dasharray:8 4
 ```
 
-Na diagramie pominięto, dla czytelności, przepływy F-25 (NTP) i F-26 (aktualizacje) – są w tabeli.
+Na diagramie pominięto, dla czytelności, przepływy F-25 (NTP), F-26 (aktualizacje) i F-27 (zapasowe alarmy GSM) – są w tabeli.
 
 ## 4. Tabela przepływów
 
@@ -180,6 +180,7 @@ Kolumna „Kanał” wskazuje conduit z [04-strefy-i-kanaly.md](04-strefy-i-kana
 | F-24 | Edge Impulse → EWS → ESP32 | Model TinyML w firmware | HTTPS (tylko stacja deweloperska poza OT), USB | przy wdrożeniu | offline | Brak połączenia OT z chmurą; podpisany firmware |
 | F-25 | NTP → wszystkie komponenty OT | Czas | NTP UDP 123 | ciągły | C-02…C-08 | Integralność czasu (ważność certyfikatów) |
 | F-26 | Mirror w IDMZ → OT | Poprawki, sygnatury | HTTPS 443 inicjowany z OT | rzadko | C-01 | Weryfikacja podpisów przed instalacją |
+| F-27 | Panele i sterowniki Z5, Z6, Z7 → moduły GSM → dyżurni DT | Alarmy krytyczne (ciśnienie O₂, Δp sal, zasilanie) | styki → SMS i połączenie głosowe (GSM, bez transmisji danych) | zdarzeniowo + test dobowy | C-14 | Niezależność od sieci OT; tylko wychodzący – brak drogi do strefy |
 
 ## 5. Przestrzeń tematów MQTT
 

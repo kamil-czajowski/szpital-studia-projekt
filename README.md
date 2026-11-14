@@ -23,13 +23,13 @@ Zaplecze sprawozdań – na obronę i kolejne spotkania:
 | Dokument | Zawartość |
 |---|---|
 | [00 – Scenariusz i założenia](docs/00-scenariusz-i-zalozenia.md) | Zakres (SUC), założenia A-01…A-09, stan obecny S-01…S-07, normy, słownik |
-| [01 – Inwentaryzacja aktywów](docs/01-inwentaryzacja-aktywow.md) | 51 klas aktywów, ocena C/I/A/S, krytyczność K1–K4, MTD, adresy IP/MAC |
+| [01 – Inwentaryzacja aktywów](docs/01-inwentaryzacja-aktywow.md) | 54 klasy aktywów, ocena C/I/A/S, krytyczność K1–K4, MTD, adresy IP/MAC |
 | [02 – Przepływy danych (DFD)](docs/02-przeplywy-danych-dfd.md) | DFD z granicami zaufania, tematy MQTT, macierz uprawnień pod ACL |
 | [03 – Model Purdue](docs/03-model-purdue.md) | Rozmieszczenie aktywów na poziomach 0–3, odstępstwa |
-| [04 – Strefy i kanały](docs/04-strefy-i-kanaly.md) | 12 stref, 13 kanałów, granice zaufania, przepływy zabronione |
+| [04 – Strefy i kanały](docs/04-strefy-i-kanaly.md) | 12 stref, 14 kanałów, granice zaufania, przepływy zabronione |
 | [05 – Analiza ryzyka i SL-T](docs/05-analiza-ryzyka-i-sl-t.md) | Rejestr 12 ryzyk, reguła SL-T, wektory FR1–FR7, luka SL-C → SL-T |
 | [06 – Schemat sieci](docs/06-schemat-sieci.md) | VLAN-y, adresacja IP, reguły zapór, odwzorowanie w labie |
-| [07 – Decyzje projektowe](docs/07-decyzje-projektowe.md) | 10 decyzji (ADR) z uzasadnieniem – ściąga na obronę |
+| [07 – Decyzje projektowe](docs/07-decyzje-projektowe.md) | 11 decyzji (ADR) z uzasadnieniem – ściąga na obronę |
 
 ## Repozytorium
 

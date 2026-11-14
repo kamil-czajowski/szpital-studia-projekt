@@ -14,14 +14,14 @@
 
 | Strefa | Nazwa | Purdue | Aktywa | Maks. krytyczność | SL-T | Uzasadnienie wydzielenia |
 |---|---|---|---|---|---|---|
-| **Z0** | Internet i podmioty zewnętrzne | 3 | EXT-01, serwisanci, dostawca tlenu | K3 | – (niezaufana) | Poza kontrolą szpitala |
+| **Z0** | Internet i podmioty zewnętrzne | 3 | EXT-01, serwisanci, dostawca tlenu, sieć GSM operatorów | K3 | – (niezaufana) | Poza kontrolą szpitala |
 | **Z1** | IT szpitala | 3 | IT-01, IT-02 | K2 | – (poza SUC, niezaufana) | Główne źródło zagrożeń (phishing, ransomware); zarządzana przez Dział IT |
 | **Z2** | IDMZ | 3 | DMZ-01…DMZ-04 | K1 (bastion) | **3** | Bufor: żaden przepływ nie przechodzi wprost z IT do OT |
 | **Z3** | Usługi centralne OT | 2 | OT-01…OT-06 | K1 | **3** (FR1–FR3: 4) | Broker, Node-RED, PKI i NTP obsługują wszystkie strefy; egzekwują ACL i tożsamość dla stref SL-T 4 |
 | **Z4** | Nadzór i inżynieria | 2 | NAD-01, NAD-02 | K1 (EWS) | **3** | Ludzie i narzędzia o szerokich uprawnieniach; dostęp do stref krytycznych tylko kanałem C-09 |
-| **Z5** | HVAC krytyczny – blok operacyjny i izolatki | 0–2 | HVK-01…HVK-09 | K1 | **4** | Kaskada ciśnień sal – bezpośrednie zagrożenie życia; wymaganie scenariusza |
-| **Z6** | Gazy medyczne – tlen | 0–2 | GAZ-01…GAZ-08 | K1 | **4** | Zasilanie tlenem pacjentów; system alarmowy jest wyrobem medycznym; wymaganie scenariusza |
-| **Z7** | Zasilanie gwarantowane | 0–2 | ZAS-01…ZAS-05 | K1 | **3** | Automatyka SZR działa lokalnie i sprzętowo; sieć służy tylko do nadzoru (bez zapisu) |
+| **Z5** | HVAC krytyczny – blok operacyjny i izolatki | 0–2 | HVK-01…HVK-10 | K1 | **4** | Kaskada ciśnień sal – bezpośrednie zagrożenie życia; wymaganie scenariusza |
+| **Z6** | Gazy medyczne – tlen | 0–2 | GAZ-01…GAZ-09 | K1 | **4** | Zasilanie tlenem pacjentów; system alarmowy jest wyrobem medycznym; wymaganie scenariusza |
+| **Z7** | Zasilanie gwarantowane | 0–2 | ZAS-01…ZAS-06 | K1 | **3** | Automatyka SZR działa lokalnie i sprzętowo; sieć służy tylko do nadzoru (bez zapisu) |
 | **Z8** | HVAC ogólny | 0–2 | HVO-01…HVO-03 | K3 | **2** | Komfort oddziałów i biur; wydzielony, żeby nie obniżał poziomu Z5 |
 | **Z9** | Kontrola dostępu | 0–2 | KD-01…KD-03 | K2 | **3** | Chroni fizyczny dostęp do Z3, Z6, Z7; dane osobowe pracowników |
 | **Z10** | Monitoring bezpieczeństwa i Edge AI | 0–2 | MON-01…MON-04 | K2 | **3** | Detekcja musi być niezależna od monitorowanych systemów i odporna na wyłączenie przez intruza |
@@ -44,7 +44,7 @@ Uzasadnienie poziomów SL-T: [05-analiza-ryzyka-i-sl-t.md](05-analiza-ryzyka-i-s
 
 ## 4. Diagram stref i kanałów
 
-Strzałka pokazuje **kierunek nawiązywania połączenia**. Linia gruba = kanał SL 4, przerywana = kanał otwierany na żądanie lub do likwidacji.
+Strzałka pokazuje **kierunek nawiązywania połączenia**. Linia gruba = kanał SL 4, przerywana = kanał otwierany na żądanie lub do likwidacji. C-14 do sieci GSM to jedyny kanał bez IP – sam alarm, w jedną stronę.
 
 ```mermaid
 flowchart TB
@@ -83,6 +83,9 @@ flowchart TB
     Z4 -. "C-09" .-> Z7
     Z4 -. "C-09" .-> Z8
     Z6 -. "C-10 · modem GSM – do likwidacji" .-> Z0
+    Z5 -- "C-14 · alarm GSM, bez IP" --> Z0
+    Z6 -- "C-14" --> Z0
+    Z7 -- "C-14" --> Z0
 ```
 
 ## 5. Kanały
@@ -102,8 +105,9 @@ flowchart TB
 | **C-11** | Z0 → Z2 | Z0 | VPN (IPsec/SSL) z MFA kończony na FW-1 → wyłącznie DMZ-02 TCP 443 | FW-1 | 3 | Konta imienne serwisantów, dostęp czasowy po zgłoszeniu, nagrywanie sesji |
 | **C-12** | Z1 → Z2 | Z1 | IT-02 → DMZ-04 TCP 443; konsumenci IT → DMZ-01 TCP 8883 (tylko subskrypcja) | FW-1 | 3 | Dane wyłącznie do odczytu; brak trasy z Z1 do OT |
 | **C-13** | Z11 → urządzenia sieciowe | Z11 | NET-04 → interfejsy zarządzania NET-02, NET-03: TCP 22, TCP 443, UDP 161 (SNMPv3) | FW-2 (interfejs zarządzania) | 3 | Osobny VLAN zarządzania, konta imienne, kopie konfiguracji |
+| **C-14** | Z5, Z6, Z7 → Z0 (sieć GSM → dyżurni DT) | Z5, Z6, Z7 | HVK-10, GAZ-09, ZAS-06: SMS i połączenie głosowe do stałej listy numerów; **bez IP i bez transmisji danych** | Brak połączenia modułu z LAN strefy (wejścia stykowe), SIM bez danych | **4** (konstrukcyjnie) | **Zapasowa ścieżka alarmowa** – działa przy awarii LAN, FW-2 i brokera. Tylko wychodzący: przychodzące SMS i połączenia ignorowane, konfiguracja tylko lokalnie; dual-SIM (2 operatorów), codzienny SMS testowy, zasilanie z UPS + akumulator |
 
-Reguła SL kanału: kanał musi spełniać **najwyższy SL-T ze stref, które łączy** – dlatego C-03, C-04 i C-09 mają SL 4, mimo że strefy Z3 i Z4 mają SL-T 3.
+Reguła SL kanału: kanał musi spełniać **najwyższy SL-T ze stref, które łączy** – dlatego C-03, C-04 i C-09 mają SL 4, mimo że strefy Z3 i Z4 mają SL-T 3. C-14 spełnia SL 4 konstrukcyjnie: moduł GSM dostaje alarm stykami i nie ma połączenia z siecią strefy, więc z sieci GSM nie da się do niej dotrzeć (jak w diodzie danych).
 
 ## 6. Przepływy zabronione (jawnie)
 
@@ -111,7 +115,7 @@ Reguła SL kanału: kanał musi spełniać **najwyższy SL-T ze stref, które ł
 |---|---|---|
 | X-01 | Jakikolwiek ruch z Z1 (IT) bezpośrednio do Z3–Z11 | Ransomware z sieci biurowej to najbardziej prawdopodobny scenariusz ataku |
 | X-02 | Jakikolwiek ruch z Internetu poza C-11 | Brak wystawionych usług OT |
-| X-03 | Wyjście do Internetu ze stref OT (Z3–Z11) | Brak kanału C2 i eksfiltracji; aktualizacje tylko przez mirror DMZ-03 |
+| X-03 | Wyjście do Internetu ze stref OT (Z3–Z11), także przez modemy i routery komórkowe | Brak kanału C2 i eksfiltracji; aktualizacje tylko przez mirror DMZ-03. Jedyny wyjątek to C-14 – SMS i połączenie głosowe, bez transmisji danych |
 | X-04 | Połączenia nawiązywane **do** Z5 i Z6 (poza C-09 w oknie serwisowym) | Strefy krytyczne same decydują, z kim rozmawiają |
 | X-05 | Ruch bezpośredni między strefami obiektowymi (Z5 ↔ Z6 ↔ Z7 ↔ Z8 ↔ Z9) | Wymiana danych wyłącznie przez broker i ACL |
 | X-06 | BACnet, Modbus, SNMP przez granicę strefy (poza C-09) | Protokoły bez uwierzytelnienia nie opuszczają strefy |

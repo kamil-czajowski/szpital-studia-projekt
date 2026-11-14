@@ -9,6 +9,7 @@ Projekt bezpiecznej architektury według IEC 62443-3-2: podział na strefy (zone
 - **Kanał** to jedyna dozwolona droga między strefami. Resztę blokuje zapora FW-2 (filtruje też ruch między strefami OT) i ACL brokera.
 - **Do stref krytycznych nikt się nie łączy.** Bramy w Z5 i Z6 same łączą się z brokerem (MQTT 8883, mTLS). BACnet i Modbus nie wychodzą poza strefę.
 - **Sieć tylko nadzoruje.** Regulacja ciśnień, alarmy tlenowe i SZR działają lokalnie, bez sieci; tlen i zasilanie są w sieci tylko do odczytu.
+- **Redundancja alarmów.** Strefy Z5, Z6 i Z7 mają zapasową ścieżkę alarmową przez GSM (C-14): moduł dostaje alarm stykami z paneli i sterowników i wysyła SMS oraz połączenie do dyżurnych – także gdy sieć OT, zapory lub broker nie działają.
 
 ## Mapa architektury
 
@@ -49,8 +50,9 @@ Gruba linia – kanał SL 4; przerywana – kanał otwierany tylko na okno serwi
 | C-11 | Z0 → Z2 | VPN | MFA, wyłącznie do bastionu |
 | C-12 | Z1 → Z2 | HTTPS, MQTT | tylko odczyt kopii danych |
 | C-13 | Z11 → urządzenia sieciowe | SSH, HTTPS, SNMPv3 | osobny VLAN zarządzania |
+| **C-14** | Z5, Z6, Z7 → sieć GSM | alarmy krytyczne: SMS i połączenie do dyżurnych | bez IP i bez wpięcia w sieć strefy, tylko wychodzący, 2 operatorów · **SL 4** |
 
-**Zabronione:** ruch IT → OT z pominięciem IDMZ, Internet ze stref OT, połączenia nawiązywane do Z5 i Z6, ruch bezpośredni między strefami obiektowymi, Wi-Fi w Z5 i Z6. Modem GSM dostawcy odłączamy od sieci tlenu – dostawca odczytuje poziom tlenu przez API w IDMZ.
+**Zabronione:** ruch IT → OT z pominięciem IDMZ, Internet ze stref OT (także przez modemy komórkowe), połączenia nawiązywane do Z5 i Z6, ruch bezpośredni między strefami obiektowymi, Wi-Fi w Z5 i Z6. Modem GSM dostawcy odłączamy od sieci tlenu – dostawca odczytuje poziom tlenu przez API w IDMZ. GSM zostaje tylko jako zapasowa ścieżka alarmowa C-14, która nie daje dostępu do sieci strefy.
 
 ## Uzasadnienie (SL-T)
 
@@ -60,6 +62,6 @@ Dla szpitala Smart-Med określamy **Security Level – Target (SL-T) = 4** dla s
 
 - **SL-T 3** – strefy, przez które można dostać się do stref krytycznych (IDMZ, usługi OT, nadzór, monitoring, zarządzanie siecią, kontrola dostępu), oraz zasilanie: skutek awarii jest poważny, ale sieć tylko je odczytuje, a SZR i rozruch agregatów działają sprzętowo.
 - **SL-T 2** – HVAC ogólny: skutkiem jest brak komfortu; strefę wydzielamy, żeby nie obniżała poziomu sal.
-- **Kanał** ma SL najwyższej z łączonych stref – dlatego C-03, C-04 i C-09 mają SL 4.
+- **Kanał** ma SL najwyższej z łączonych stref – dlatego C-03, C-04, C-09 i C-14 mają SL 4 (C-14 konstrukcyjnie: alarm wychodzi stykami, z sieci GSM nie ma drogi do strefy).
 
 Pełne uzasadnienie (rejestr ryzyk, wektory FR1–FR7, luka SL-C → SL-T): [docs/05](../docs/05-analiza-ryzyka-i-sl-t.md).

@@ -62,6 +62,7 @@ flowchart TB
         HVK08["HVK-08 GW-HVK .10"]:::crit
         HVK06["HVK-06 DDC AHU .21–.25<br/>router MS/TP .30 → HVK-05"]:::crit
         HVK07["HVK-07 Panele sal .41–.48"]:::crit
+        HVK10["HVK-10 Moduł GSM<br/>bez IP · tylko wychodzące"]:::high
     end
 
     subgraph Z6["Z6 · Gazy medyczne · VLAN 60 · 10.60.0.0/24 · SL-T 4"]
@@ -69,11 +70,13 @@ flowchart TB
         GAZ07["GAZ-07 GW-GAZ .10"]:::crit
         GAZ04["GAZ-04 Panele alarmowe .21–.31"]:::crit
         GAZ05["GAZ-05/06 ESP32-S3<br/>.101–.110 · .121–.124"]:::crit
+        GAZ09["GAZ-09 Moduł GSM<br/>bez IP · tylko wychodzące"]:::high
     end
 
     subgraph Z7["Z7 · Zasilanie · SL-T 3"]
         ZAS04["ZAS-04 GW-ZAS<br/>10.70.0.10"]:::crit
         ZAS01["ZAS-01/02/03 Agregaty,<br/>SZR, UPS .21–.34"]:::crit
+        ZAS06["ZAS-06 Moduł GSM<br/>bez IP · tylko wychodzące"]:::high
     end
 
     subgraph Z8["Z8 · HVAC ogólny · SL-T 2"]
@@ -86,7 +89,8 @@ flowchart TB
         KD01["KD-01 Kontrolery<br/>.21–.32"]:::high
     end
 
-    GSM["GAZ-08 Modem GSM dostawcy<br/>odłączony od sieci Z6"]:::ext
+    GSMNET["Z0 · sieć GSM, 2 operatorów<br/>→ telefony dyżurnych DT"]:::ext
+    GAZ08["GAZ-08 Modem GSM dostawcy<br/>odłączony od sieci Z6<br/>C-10 zlikwidowany"]:::ext
 
     SERW -. "VPN + MFA" .-> INET
     INET --- FW1
@@ -120,13 +124,20 @@ flowchart TB
     SW6 --- GAZ07
     SW6 --- GAZ04
     SW6 --- GAZ05
-    GAZ04 ~~~ GSM
     DIST ---|"VLAN 70"| ZAS04
     ZAS04 --- ZAS01
     DIST ---|"VLAN 80"| HVO03
     HVO03 --- HVO01
     DIST ---|"VLAN 90"| KD03
     KD03 --- KD01
+
+    HVK06 -- "styki" --> HVK10
+    GAZ04 -- "styki" --> GAZ09
+    ZAS01 -- "styki" --> ZAS06
+    HVK10 -. "C-14 · SMS + połączenie" .-> GSMNET
+    GAZ09 -. "C-14" .-> GSMNET
+    ZAS06 -. "C-14" .-> GSMNET
+    GAZ09 ~~~ GAZ08
 ```
 
 Uwagi do schematu:
@@ -134,7 +145,7 @@ Uwagi do schematu:
 - **Dwie zapory (dual-firewall IDMZ).** FW-1 oddziela Internet i IT od IDMZ, FW-2 oddziela IDMZ od OT i jednocześnie filtruje ruch między VLAN-ami OT (router-on-a-stick). Kompromitacja jednej zapory nie otwiera drogi z IT do OT.
 - **Strefy SL-T 4 mają dedykowane przełączniki** (SR 5.1 RE3 – fizyczna i logiczna izolacja). Pozostałe strefy mogą współdzielić przełączniki dostępowe z separacją VLAN.
 - Na schemacie przełączniki dostępowe stref Z7–Z9 i część serwerów zgrupowano w jednym węźle dla czytelności; pełna lista adresów jest w § 2 i w inwentaryzacji.
-- Modem GSM (GAZ-08) jest pokazany poza siecią – stan docelowy po likwidacji kanału C-10.
+- **Zapasowa ścieżka alarmowa GSM (kanał C-14).** Moduły HVK-10, GAZ-09 i ZAS-06 dostają alarmy stykami z paneli i sterowników i wysyłają SMS oraz połączenie głosowe do dyżurnych DT – alarm wychodzi nawet przy awarii LAN, FW-2 lub brokera. Moduły nie są wpięte w sieć strefy i nie mają transmisji danych, więc z sieci GSM nie ma drogi do Z5–Z7. Tym różnią się od modemu dostawcy GAZ-08, który był wpięty w sieć Z6 i dlatego go odłączamy (likwidacja C-10).
 
 ## 2. Plan VLAN i adresacji
 
@@ -206,6 +217,7 @@ Dodatkowo na FW-2: limit nowych połączeń do TCP 8883 na źródło (ochrona br
 | NTP z uwierzytelnieniem | Przesunięcie czasu unieważnia certyfikaty mTLS | całe OT |
 | Zarządzanie tylko z VLAN 110, SSH v2, bez Telnet/HTTP | Przejęcie konfiguracji sieci | urządzenia sieciowe |
 | Logi z zapór i przełączników do SIEM | Brak śladów incydentu | wszystkie |
+| Moduły GSM bez LAN i bez transmisji danych (SIM z PIN, tylko SMS/głos), przychodzące SMS i połączenia ignorowane, konfiguracja tylko lokalnie | Zapasowa ścieżka alarmowa staje się „tylnymi drzwiami” do strefy (jak GAZ-08) | Z5, Z6, Z7 |
 
 ## 6. Odwzorowanie w laboratorium (propozycja na etap 3)
 

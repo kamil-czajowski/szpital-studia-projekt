@@ -62,7 +62,7 @@ Każde aktywo oceniamy w czterech wymiarach. Pytanie brzmi zawsze: *jaki jest na
 Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md); strefy wg [04-strefy-i-kanaly.md](04-strefy-i-kanaly.md).
 
 <!-- INWENTARYZACJA:START -->
-**Liczba pozycji (klas aktywów): 51** — 🔴 K1: 26, 🟠 K2: 17, 🟡 K3: 8, 🟢 K4: 0
+**Liczba pozycji (klas aktywów): 54** — 🔴 K1: 26, 🟠 K2: 20, 🟡 K3: 8, 🟢 K4: 0
 
 #### Podsumowanie: strefy × krytyczność
 
@@ -73,9 +73,9 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | Z2 IDMZ | 1 | 1 | 2 | · | 4 |
 | Z3 Usługi centralne OT | 3 | 3 | · | · | 6 |
 | Z4 Nadzór i inżynieria | 1 | 1 | · | · | 2 |
-| Z5 HVAC krytyczny | 8 | 1 | · | · | 9 |
-| Z6 Gazy medyczne | 7 | 1 | · | · | 8 |
-| Z7 Zasilanie gwarantowane | 4 | 1 | · | · | 5 |
+| Z5 HVAC krytyczny | 8 | 2 | · | · | 10 |
+| Z6 Gazy medyczne | 7 | 2 | · | · | 9 |
+| Z7 Zasilanie gwarantowane | 4 | 2 | · | · | 6 |
 | Z8 HVAC ogólny | · | · | 3 | · | 3 |
 | Z9 Kontrola dostępu | · | 3 | · | · | 3 |
 | Z10 Monitoring i Edge AI | · | 3 | 1 | · | 4 |
@@ -95,6 +95,7 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **HVK-07** | Panele HMI sal operacyjnych (panel chirurga) | 8 | L1 | Z5 | BACnet/IP UDP 47808 | 1 | 3 | 2 | 3 | 🔴 K1 | ≤ 15 min |
 | **HVK-08** | Brama protokołów GW-HVK (BACnet/IP → MQTT) | 1 | L2 | Z5 | BACnet/IP (wewnątrz strefy), MQTT/TLS 8883 (wyjście do OT-01) | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **HVK-09** | Nastawy i definicje trybów pracy sal (operacja / dyżur / septyczny) | — | L1 | Z5 | — | 1 | 3 | 2 | 3 | 🔴 K1 | ≤ 4 h (odtworzenie z kopii) |
+| **HVK-10** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | L1 | Z5 | Wejścia stykowe ← HVK-06; GSM: SMS i połączenie głosowe, tylko wychodzące (kanał C-14) | 1 | 1 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **GAZ-01** | Zbiornik ciekłego tlenu (VIE) z parownikami | 1 | L0 | Z6 | 4–20 mA (poziom, ciśnienie) → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **GAZ-02** | Rampy butlowe O₂ (zasilanie rezerwowe) z automatycznym przełączaniem | 2 | L0 | Z6 | Styki bezpotencjałowe → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **GAZ-03** | Przetworniki ciśnienia O₂ w strefowych skrzynkach zaworowych | 10 | L0 | Z6 | 4–20 mA → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
@@ -103,11 +104,13 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **GAZ-06** | Węzły IoT ESP32 – stężenie O₂ w powietrzu | 4 | L0 | Z6 | MQTT/TLS 8883 (Ethernet PoE) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
 | **GAZ-07** | Brama protokołów GW-GAZ (Modbus → MQTT) | 1 | L2 | Z6 | Modbus TCP 502 (odczyt), MQTT/TLS 8883 (wyjście do OT-01) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **GAZ-08** | Modem telemetryczny dostawcy tlenu (GSM/LTE) | 1 | L1 | Z6 | GSM/LTE, protokół dostawcy | 2 | 2 | 2 | 2 | 🟠 K2 | ≤ 24 h |
+| **GAZ-09** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | L1 | Z6 | Wejścia stykowe ← wyjścia przekaźnikowe GAZ-04; GSM: SMS i połączenie głosowe, tylko wychodzące (kanał C-14) | 1 | 1 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **ZAS-01** | Agregaty prądotwórcze ze sterownikami | 2 | L1 | Z7 | Modbus TCP 502, HTTP 80 | 2 | 3 | 3 | 3 | 🔴 K1 | 0 (przy zaniku sieci) |
 | **ZAS-02** | Rozdzielnica główna z SZR (samoczynne załączanie rezerwy) | 1 | L1 | Z7 | Modbus TCP 502, sygnały twarde | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **ZAS-03** | UPS bloku operacyjnego i OIOM | 4 | L1 | Z7 | SNMP v2c (UDP 161), HTTP 80 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **ZAS-04** | Brama protokołów GW-ZAS (Modbus/SNMP → MQTT) | 1 | L2 | Z7 | Modbus TCP 502, SNMPv3, MQTT/TLS 8883 (wyjście do OT-01) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **ZAS-05** | Harmonogramy testów i przeglądów agregatów | — | L1–L3 | Z7 | — | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
+| **ZAS-06** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | L1 | Z7 | Wejścia stykowe ← ZAS-01/02/03; GSM: SMS i połączenie głosowe, tylko wychodzące (kanał C-14) | 1 | 1 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **HVO-01** | Sterowniki DDC central ogólnych (oddziały, administracja) | 20 | L1 | Z8 | BACnet/IP UDP 47808 | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 4 h |
 | **HVO-02** | Czujniki i siłowniki HVAC ogólnego | ok. 300 | L0 | Z8 | 0–10 V, BACnet MS/TP | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
 | **HVO-03** | Brama protokołów GW-HVO (BACnet → MQTT) | 1 | L2 | Z8 | BACnet/IP, MQTT/TLS 8883 (wyjście do OT-01) | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 4 h |
@@ -151,6 +154,7 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **HVK-07** | Panele HMI sal operacyjnych (panel chirurga) | 8 | 192.168.10.41–.48 | 10.50.0.41–.48 | 00:00:5E:00:53:58–5F |
 | **HVK-08** | Brama protokołów GW-HVK (BACnet/IP → MQTT) | 1 | 192.168.10.30 | 10.50.0.10 | 00:00:5E:00:53:50 |
 | **HVK-09** | Nastawy i definicje trybów pracy sal (operacja / dyżur / septyczny) | — | — (dane) | — | — |
+| **HVK-10** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | — (nie istnieje) | — (bez IP, niewpięty w LAN strefy) | — (brak Ethernetu) |
 | **GAZ-01** | Zbiornik ciekłego tlenu (VIE) z parownikami | 1 | — (analogowe 4–20 mA) | — | — |
 | **GAZ-02** | Rampy butlowe O₂ (zasilanie rezerwowe) z automatycznym przełączaniem | 2 | — (styki bezpotencjałowe) | — | — |
 | **GAZ-03** | Przetworniki ciśnienia O₂ w strefowych skrzynkach zaworowych | 10 | — (analogowe 4–20 mA) | — | — |
@@ -159,11 +163,13 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **GAZ-06** | Węzły IoT ESP32 – stężenie O₂ w powietrzu | 4 | DHCP 192.168.10.150–.199 (Wi-Fi, adresy zmienne) | 10.60.0.121–.124 | 00:00:5E:00:53:7A–7D |
 | **GAZ-07** | Brama protokołów GW-GAZ (Modbus → MQTT) | 1 | 192.168.10.50 | 10.60.0.10 | 00:00:5E:00:53:60 |
 | **GAZ-08** | Modem telemetryczny dostawcy tlenu (GSM/LTE) | 1 | 192.168.10.250 (wykryty skanem, nieudokumentowany) | — (odłączony od sieci Z6) | 00:00:5E:00:53:7F |
+| **GAZ-09** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | — (nie istnieje) | — (bez IP, niewpięty w LAN strefy) | — (brak Ethernetu) |
 | **ZAS-01** | Agregaty prądotwórcze ze sterownikami | 2 | 192.168.10.71–.72 | 10.70.0.21–.22 | 00:00:5E:00:53:81–82 |
 | **ZAS-02** | Rozdzielnica główna z SZR (samoczynne załączanie rezerwy) | 1 | 192.168.10.73 | 10.70.0.23 | 00:00:5E:00:53:83 |
 | **ZAS-03** | UPS bloku operacyjnego i OIOM | 4 | 192.168.10.74–.77 | 10.70.0.31–.34 | 00:00:5E:00:53:84–87 |
 | **ZAS-04** | Brama protokołów GW-ZAS (Modbus/SNMP → MQTT) | 1 | 192.168.10.70 | 10.70.0.10 | 00:00:5E:00:53:80 |
 | **ZAS-05** | Harmonogramy testów i przeglądów agregatów | — | — (dane) | — | — |
+| **ZAS-06** | Moduł powiadamiania alarmowego GSM (SMS + połączenie głosowe) | 1 | — (nie istnieje) | — (bez IP, niewpięty w LAN strefy) | — (brak Ethernetu) |
 | **HVO-01** | Sterowniki DDC central ogólnych (oddziały, administracja) | 20 | 192.168.10.81–.100 | 10.80.0.21–.40 | 00:00:5E:00:53:91–A4 |
 | **HVO-02** | Czujniki i siłowniki HVAC ogólnego | ok. 300 | — (0–10 V / BACnet MS/TP za HVO-01) | — | — |
 | **HVO-03** | Brama protokołów GW-HVO (BACnet → MQTT) | 1 | 192.168.10.80 | 10.80.0.10 | 00:00:5E:00:53:90 |
@@ -207,6 +213,7 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **HVK-07** | HMI | Sale OR1–OR8 | Odczyt T/RH/Δp; zmiana trybu sali i nastaw w zakresie | Dział Techniczny / Kierownik bloku operacyjnego | Umożliwia zmianę trybu pracy sali (zapis do HVK-05) | Brak uwierzytelnienia operatora; fizycznie dostępny dla całego personelu |
 | **HVK-08** | Brama | Szafa OT bloku operacyjnego | Telemetria HVAC krytycznego; polecenia trybu sali | Dział Techniczny | Jedyny punkt styku Z5 z siecią nadrzędną; przenosi polecenia do sterowników | MQTT 1883 bez TLS; konto współdzielone z GW-HVO; brak walidacji zakresu nastaw |
 | **HVK-09** | Dane konfiguracyjne | HVK-05, HVK-06; kopia w OT-06 | Wartości zadane Δp, przepływu, T/RH dla każdego trybu | Dział Techniczny | Zmiana nastaw zmienia fizyczne zachowanie sali (np. kierunek ciśnienia) | Brak kontroli wersji i sum kontrolnych konfiguracji |
+| **HVK-10** | Urządzenie komunikacyjne | Maszynownia wentylacyjna bloku operacyjnego (szafa OT) | Alarmy: awaria centrali AHU, utrata Δp sali OR/IZ | Dział Techniczny | Zapasowa ścieżka alarmowa do dyżurnych DT, niezależna od sieci OT (działa przy awarii LAN, FW-2 lub brokera) | Nie istnieje – poza panelami sal i maszynownią alarm dociera do dyżurnych tylko przez sieć |
 | **GAZ-01** | Instalacja procesowa | Stacja zgazowania tlenu (teren zewnętrzny) | Poziom LOX [%], ciśnienie [bar] | Dział Techniczny / Apteka szpitalna | Podstawowe źródło tlenu dla całego szpitala | Telemetria dostawcy przez niezależny modem GSM (GAZ-08) |
 | **GAZ-02** | Instalacja procesowa | Magazyn butli przy stacji zgazowania | Stan rampy, przełączenie na rezerwę | Dział Techniczny | Drugie i trzecie źródło zasilania tlenem | Stan przełączenia widoczny tylko lokalnie |
 | **GAZ-03** | Czujnik | Blok operacyjny, OIOM, SOR, oddziały | Ciśnienie w sieci O₂ [kPa] (nominalnie 400 kPa) | Dział Techniczny | Spadek ciśnienia oznacza brak tlenu u pacjentów wentylowanych | Brak redundancji pomiaru w części stref |
@@ -215,11 +222,13 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **GAZ-06** | Czujnik IoT | Stacja zgazowania, magazyn butli, rozdzielnia gazów medycznych | Stężenie O₂ [% obj.] (norma 20,9%; alarm > 23,5% / < 19,5%) | Dział Techniczny / BHP | Wzbogacenie atmosfery w O₂ grozi pożarem, niedobór – uduszeniem | Jak GAZ-05 |
 | **GAZ-07** | Brama | Rozdzielnia gazów medycznych (szafa OT) | Alarmy i ciśnienia z GAZ-04 | Dział Techniczny | Jedyny punkt styku Z6 z siecią nadrzędną | Brama ma uprawnienia zapisu Modbus i subskrybuje dowolne tematy |
 | **GAZ-08** | Urządzenie komunikacyjne | Stacja zgazowania tlenu | Poziom LOX dla logistyki dostaw | Dostawca gazów (umowa) / Dział Techniczny | Niekontrolowany kanał zewnętrzny do strefy krytycznej (shadow conduit) | Poza nadzorem DT/DIT; nieznana konfiguracja i hasła; podłączony do sieci Z6 |
+| **GAZ-09** | Urządzenie komunikacyjne | Rozdzielnia gazów medycznych (szafa OT) | Alarmy: spadek ciśnienia O₂, niski poziom LOX, przełączenie na rampę rezerwową | Dział Techniczny | Zapasowa ścieżka alarmowa do dyżurnych DT, niezależna od sieci OT; bez ingerencji w certyfikowany system alarmowy (wyjścia przewidziane przez producenta) | Nie istnieje – poza panelami GAZ-04 alarm dociera do dyżurnych tylko przez sieć |
 | **ZAS-01** | Instalacja + sterownik | Budynek agregatów | Stan, napięcie, obciążenie, paliwo, tryb AUTO/MAN/OFF | Dział Techniczny | Zasilanie bloku operacyjnego, OIOM i HVAC przy zaniku sieci | Zdalna zmiana trybu na OFF przez Modbus; serwer WWW z domyślnym hasłem |
 | **ZAS-02** | Sterownik | Rozdzielnia główna nn | Stan łączników, pomiary sieci | Dział Techniczny | Automatyczne przełączenie zasilania na agregaty | Brak rejestracji zmian konfiguracji |
 | **ZAS-03** | Urządzenie zasilające | Pomieszczenia UPS | Stan baterii, autonomia, alarmy | Dział Techniczny | Podtrzymanie zasilania urządzeń krytycznych do czasu rozruchu agregatów | SNMP v2c z community public; HTTP bez TLS |
 | **ZAS-04** | Brama | Rozdzielnia główna (szafa OT) | Telemetria zasilania | Dział Techniczny | Jedyny punkt styku Z7; fałszywe dane mogą ukryć awarię zasilania gwarantowanego | MQTT 1883 bez TLS |
 | **ZAS-05** | Dane | ZAS-01, OT-02, arkusz na stacji DT | Terminy testów pod obciążeniem, okna serwisowe | Dział Techniczny | Ujawnienie wskazuje okna bez zasilania rezerwowego; modyfikacja może pominąć wymagane testy | Arkusz na stacji DT i kopia w sterowniku, bez kontroli zmian |
+| **ZAS-06** | Urządzenie komunikacyjne | Rozdzielnia główna nn (szafa OT) | Alarmy: zanik sieci i praca z agregatu, awaria agregatu, UPS na baterii | Dział Techniczny | Zapasowa ścieżka alarmowa do dyżurnych DT, niezależna od sieci OT – działa też przy zaniku zasilania (UPS + akumulator modułu) | Nie istnieje – poza rozdzielnią i UPS-ami alarm dociera do dyżurnych tylko przez sieć |
 | **HVO-01** | Sterownik | Maszynownie wentylacyjne | Nastawy komfortu, harmonogramy | Dział Techniczny | Wpływ na komfort; brak bezpośredniego wpływu na życie | BACnet bez uwierzytelnienia; ta sama sieć co Z5 |
 | **HVO-02** | Czujnik / aktuator | Cały szpital | T, RH, CO₂, pozycje przepustnic | Dział Techniczny | Wpływ na komfort | — |
 | **HVO-03** | Brama | Szafa OT budynku głównego | Telemetria i polecenia komfortu | Dział Techniczny | Wpływ na komfort | Konto MQTT współdzielone z GW-HVK |

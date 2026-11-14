@@ -79,7 +79,7 @@ Macierz ryzyka (ID ryzyk w polach):
 
 Dodatkowe zasady:
 
-- **Kanał** ma SL równy najwyższemu SL-T łączonych stref (C-03, C-04, C-09 = SL 4).
+- **Kanał** ma SL równy najwyższemu SL-T łączonych stref (C-03, C-04, C-09, C-14 = SL 4).
 - Strefa, która nie ma trwałego połączenia ze strefą krytyczną, nie dziedziczy jej SL-T – ryzyko przenosi się przez kanał, więc to kanał dostaje wyższy poziom.
 
 ## 6. SL-T stref – uzasadnienie
@@ -117,7 +117,7 @@ IEC 62443-3-3 ocenia poziom osobno w siedmiu obszarach (Foundational Requirement
 Najważniejsze decyzje w wektorach:
 
 - **FR4 = 3 w Z5/Z6, a nie 4.** Wartość ciśnienia czy temperatury nie jest tajemnicą; liczą się integralność i dostępność. Poufność ma jednak znaczenie dla rekonesansu (stan sal, harmonogram pracy), więc nie schodzimy niżej niż 3.
-- **FR7 = 4 w Z5/Z6.** Przestój funkcji to bezpośrednie zagrożenie życia – stąd tryb wyspowy, praca lokalnych pętli i ochrona przed DoS.
+- **FR7 = 4 w Z5/Z6.** Przestój funkcji to bezpośrednie zagrożenie życia – stąd tryb wyspowy, praca lokalnych pętli, ochrona przed DoS i zapasowa ścieżka alarmowa GSM (C-14), niezależna od sieci OT.
 - **FR6 = 4 w Z10.** Zadaniem strefy jest szybka detekcja; to tu działa „nadrzędny strażnik” AI.
 - **FR7 = 2 w Z2, Z4, Z9, Z11.** Ich chwilowa niedostępność nie zatrzymuje procesów fizycznych.
 
@@ -153,6 +153,7 @@ Większość komponentów nie osiąga sama SL 4 (SL-C – capability). Poziom os
 | Mosquitto | 2 | MFA, limitów per klient, odporności na DoS | FW-2 z limitem połączeń, klaster 2 węzłów, monitoring IDS i SIEM |
 | Node-RED | 1–2 | MFA i podwójnego zatwierdzania | Reverse proxy z MFA, logika zatwierdzeń w flow, wyłączone węzły `exec`, flow w repozytorium |
 | Panele sal (HVK-07) | 1 | Uwierzytelnienia operatora | PIN/karta, zakres zmian ograniczony w sterowniku; zmiana kierunku ciśnienia tylko przez OT-02 z podwójnym zatwierdzeniem |
+| Moduły alarmowe GSM (HVK-10, GAZ-09, ZAS-06) | 1 | Zabezpieczenia konfiguracji zdalnej (typowo SMS z hasłem) i integralności SMS | Brak połączenia z LAN strefy – alarm tylko stykami; zdalna konfiguracja wyłączona, SIM bez transmisji danych; zagłuszenie odbiera tylko zapas (podstawowa ścieżka i panele lokalne działają), a fałszywy SMS kończy się sprawdzeniem alarmu na miejscu |
 
 ## 10. Ograniczenia analizy
 
