@@ -1,0 +1,54 @@
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 28, "rankSpacing": 44}}}%%
+flowchart TB
+    %% &nbsp; na końcu tytułów poziomów przesuwa tytuł w lewo, żeby nie przecinały go linie kanałów
+    classDef untr fill:#f1f5f9,stroke:#64748b,color:#0f172a,stroke-dasharray:5 3
+    classDef sl4 fill:#fee2e2,stroke:#b91c1c,color:#0f172a,stroke-width:3px
+    classDef sl3 fill:#ffedd5,stroke:#c2410c,color:#0f172a
+    classDef sl2 fill:#fef9c3,stroke:#a16207,color:#0f172a
+    classDef fw fill:#0f172a,stroke:#020617,color:#ffffff
+
+    subgraph L45["Poziom 4–5 · Internet i IT szpitala (niezaufane)"]
+        Z0["Z0 · Internet<br/>serwisanci · dostawca O₂"]:::untr
+        Z1["Z1 · IT szpitala<br/>HIS · stacje robocze"]:::untr
+    end
+    FW1{{"FW-1 · zapora brzegowa · VPN z MFA"}}:::fw
+    subgraph L35["Poziom 3.5 · IDMZ&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        Z2["Z2 · IDMZ · VLAN 20 · SL-T 3<br/>broker tylko do odczytu<br/>bastion · mirror aktualizacji"]:::sl3
+    end
+    FW2{{"FW-2 · DPI · domyślnie blokuj"}}:::fw
+    subgraph L3["Poziom 3 · usługi obiektu&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        Z3["<b>Z3 · Usługi OT</b> · VLAN 30 · SL-T 3*<br/>broker MQTT · Node-RED<br/>historian · PKI · NTP"]:::sl3
+        Z11["Z11 · Zarządzanie siecią<br/>VLAN 110 · SL-T 3"]:::sl3
+    end
+    subgraph L2["Poziom 2 · nadzór i monitoring"]
+        Z4["Z4 · Nadzór i inżynieria<br/>operatorzy · stacja inżynierska<br/>VLAN 40 · SL-T 3"]:::sl3
+        Z10["Z10 · Monitoring i Edge AI<br/>SIEM · IDS · Strażnik AI<br/>VLAN 100 · SL-T 3"]:::sl3
+    end
+    subgraph L0["Poziom 0–2 · strefy obiektowe: czujniki · sterowniki · brama MQTT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        Z5["<b>Z5 · HVAC sal OR i izolatek</b><br/>VLAN 50 · SL-T 4"]:::sl4
+        Z6["<b>Z6 · Tlen medyczny</b><br/>VLAN 60 · SL-T 4"]:::sl4
+        Z7["Z7 · Zasilanie<br/>VLAN 70 · SL-T 3"]:::sl3
+        Z8["Z8 · HVAC ogólny<br/>VLAN 80 · SL-T 2"]:::sl2
+        Z9["Z9 · Kontrola dostępu<br/>VLAN 90 · SL-T 3"]:::sl3
+    end
+
+    Z0 -->|"C-11 · VPN → bastion"| FW1
+    Z1 -->|"C-12 · tylko odczyt"| FW1
+    FW1 --> Z2
+    Z2 ---|"C-01 · most MQTT z OT"| FW2
+    FW2 --- Z3
+    FW2 ---|"C-13"| Z11
+    Z3 ---|"C-02"| Z4
+    Z3 ---|"C-08"| Z10
+    Z3 ===|"C-03 · SL 4"| Z5
+    Z3 ===|"C-04 · SL 4"| Z6
+    Z3 ---|"C-05"| Z7
+    Z3 ---|"C-06"| Z8
+    Z3 ---|"C-07"| Z9
+    Z4 -.->|"C-09 · serwis na żądanie"| L0
+
+    style L45 fill:#f8fafc,stroke:#94a3b8
+    style L35 fill:#fff7ed,stroke:#fdba74
+    style L3 fill:#eff6ff,stroke:#93c5fd
+    style L2 fill:#f5f3ff,stroke:#c4b5fd
+    style L0 fill:#fef2f2,stroke:#fca5a5

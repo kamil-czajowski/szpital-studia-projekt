@@ -1,6 +1,6 @@
 # 01. Inwentaryzacja aktywów (Asset Inventory) z oceną krytyczności
 
-> Etap 1 – **oddanie: tabela inwentaryzacji**. Inwentaryzacja realizuje też wymaganie IEC 62443-3-3 **SR 7.8 (Control system component inventory)**: nie da się chronić aktywa, o którym nie wiemy.
+> Pełna tabela inwentaryzacji; wyciąg jest w sprawozdaniu [Etapu 0](../sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md). Inwentaryzacja realizuje też wymaganie IEC 62443-3-3 **SR 7.8 (Control system component inventory)**: nie da się chronić aktywa, o którym nie wiemy.
 
 ## 1. Zakres i źródło danych
 

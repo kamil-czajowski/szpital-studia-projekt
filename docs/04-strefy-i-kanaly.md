@@ -1,6 +1,6 @@
 # 04. Strefy (Zones), kanały (Conduits) i granice zaufania
 
-> Etap 2 – podział SUC na strefy i kanały wg IEC 62443-3-2 (ZCR 3). **Strefa** to grupa aktywów o wspólnych wymaganiach bezpieczeństwa; **kanał** to jedyna dozwolona droga komunikacji między strefami, z określonymi protokołami, kierunkiem i urządzeniem, które go egzekwuje.
+> Zaplecze sprawozdania [Etapu 1](../sprawozdania/etap-1-architektura.md) – podział SUC na strefy i kanały wg IEC 62443-3-2 (ZCR 3). **Strefa** to grupa aktywów o wspólnych wymaganiach bezpieczeństwa; **kanał** to jedyna dozwolona droga komunikacji między strefami, z określonymi protokołami, kierunkiem i urządzeniem, które go egzekwuje.
 
 ## 1. Kryteria podziału
 
@@ -89,7 +89,7 @@ flowchart TB
 
 | Kanał | Łączy | Inicjuje | Dozwolony ruch | Egzekwuje | SL kanału | Środki bezpieczeństwa |
 |---|---|---|---|---|---|---|
-| **C-01** | Z3 ↔ Z2 | Z3 (wyjątek: bastion) | OT-01 → DMZ-01 TCP 8883 (most); OT → DMZ-03 TCP 443 (pull aktualizacji); DMZ-02 → NAD-02 TCP 3389 tylko w oknie serwisowym | FW-2 | 3 | Most tylko wychodzący, bez tematów `cmd` i `kd`; zero ruchu inicjowanego z IT; nagrywanie sesji bastionu |
+| **C-01** | Z3 ↔ Z2, Z2 → Z4 | Z3 (wyjątek: bastion) | OT-01 → DMZ-01 TCP 8883 (most); OT → DMZ-03 TCP 443 (pull aktualizacji); DMZ-02 → NAD-02 TCP 3389 tylko w oknie serwisowym | FW-2 | 3 | Most tylko wychodzący, bez tematów `cmd` i `kd`; zero ruchu inicjowanego z IT; nagrywanie sesji bastionu |
 | **C-02** | Z4 ↔ Z3 | Z4 | NAD-01 → OT-02 TCP 443; NAD-02 → serwery Z3 TCP 22; Z4 → OT-05 UDP 123; Z4 → OT-04 TCP 80 (CRL) | FW-2 | 3 | Konta imienne + MFA do dashboardu i SSH; podwójne zatwierdzanie poleceń krytycznych w OT-02 |
 | **C-03** | Z5 ↔ Z3 | **Z5** | HVK-08 → OT-01 TCP 8883; HVK-08 → OT-05 UDP 123; HVK-08 → MON-03 TCP 6514 | FW-2 + ACL brokera | **4** | mTLS (klucz w sprzęcie bramy), ACL z § 6 dokumentu 02, polecenia tylko w sesji zestawionej przez bramę, walidacja zakresów nastaw w bramie, numer sekwencyjny i znacznik czasu (anty-replay), limit częstości poleceń |
 | **C-04** | Z6 ↔ Z3 | **Z6** | GAZ-05, GAZ-06, GAZ-07 → OT-01 TCP 8883; → OT-05 UDP 123; → MON-03 TCP 6514 | FW-2 + ACL brokera | **4** | mTLS, **tylko publikacja** (żadnej subskrypcji `cmd`), ESP32-S3 z secure boot i szyfrowaniem flash, Ethernet zamiast Wi-Fi |

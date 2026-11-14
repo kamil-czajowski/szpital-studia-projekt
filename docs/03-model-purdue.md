@@ -1,6 +1,6 @@
 # 03. Mapowanie na uproszczony model Purdue
 
-> Etap 2 – rozmieszczenie aktywów z [inwentaryzacji](01-inwentaryzacja-aktywow.md) na poziomach modelu Purdue. Model Purdue mówi, **na jakim poziomie działa aktywo**; podział na strefy ([04](04-strefy-i-kanaly.md)) mówi, **z kim dzieli wymagania bezpieczeństwa**. To dwie różne osie – np. poziom 2 występuje w kilku strefach.
+> Zaplecze sprawozdania [Etapu 1](../sprawozdania/etap-1-architektura.md) – rozmieszczenie aktywów z [inwentaryzacji](01-inwentaryzacja-aktywow.md) na poziomach modelu Purdue. Model Purdue mówi, **na jakim poziomie działa aktywo**; podział na strefy ([04](04-strefy-i-kanaly.md)) mówi, **z kim dzieli wymagania bezpieczeństwa**. To dwie różne osie – np. poziom 2 występuje w kilku strefach.
 
 ## 1. Diagram
 

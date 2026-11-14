@@ -1,6 +1,6 @@
 # 00. Scenariusz, zakres i założenia
 
-> Etap 1 – poznanie środowiska. Dokument ustala, **co chronimy, w jakich granicach i przy jakich założeniach**. Pozostałe dokumenty (inwentaryzacja, DFD, Purdue, strefy, SL-T) się do niego odwołują.
+> Zaplecze sprawozdania [Etapu 0](../sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) – poznanie środowiska. Dokument ustala, **co chronimy, w jakich granicach i przy jakich założeniach**. Pozostałe dokumenty (inwentaryzacja, DFD, Purdue, strefy, SL-T) się do niego odwołują.
 
 ## 1. Scenariusz 5 – „Smart-Med” (infrastruktura krytyczna szpitala)
 

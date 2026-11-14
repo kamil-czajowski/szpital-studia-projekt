@@ -1,0 +1,35 @@
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 46}}}%%
+flowchart TB
+    classDef ext fill:#f1f5f9,stroke:#64748b,color:#0f172a,stroke-dasharray:5 3
+    classDef flat fill:#991b1b,stroke:#7f1d1d,color:#ffffff,stroke-width:2px
+    classDef crit fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    classDef mid fill:#fef9c3,stroke:#a16207,color:#0f172a
+    classDef sw fill:#475569,stroke:#1e293b,color:#ffffff
+
+    INET(("Internet")):::ext
+    IT["Sieć IT szpitala<br/>HIS · ok. 1500 stacji · poczta"]:::ext
+    SERW["Serwisant zewnętrzny"]:::ext
+    FLAT["<b>Płaska sieć BMS – jeden segment</b><br/>trasa z sieci IT · brak zapory i VLAN-ów"]:::flat
+    DOST["Dostawca tlenu"]:::ext
+    SRV["Serwery BMS<br/>broker MQTT :1883 anonimowy, bez TLS i ACL<br/>Node-RED bez logowania"]:::crit
+    EWS["Stacja inżynierska<br/>poczta · Internet · TeamViewer"]:::crit
+    SW["Przełączniki niezarządzalne<br/>w szafach BMS"]:::sw
+    GSM["Modem GSM dostawcy<br/>wpięty w sieć tlenu"]:::flat
+    HVK["<b>HVAC sal OR i izolatek</b><br/>BACnet: zapis z każdego hosta"]:::crit
+    ZAS["<b>Agregaty · SZR · UPS</b><br/>Modbus · SNMP v2c public"]:::crit
+    GAZ["<b>Tlen medyczny</b><br/>panele Modbus · ESP32 w Wi-Fi PSK"]:::crit
+    HVO["HVAC ogólny · kontrola dostępu<br/>BACnet · czytniki Wiegand"]:::mid
+
+    INET --- IT
+    INET --- SERW
+    IT ==>|"routing bez filtracji"| FLAT
+    SERW -.->|"TeamViewer"| EWS
+    FLAT --- SRV
+    FLAT --- EWS
+    FLAT --- SW
+    SW --- HVK
+    SW --- ZAS
+    SW --- GAZ
+    SW --- HVO
+    DOST -.->|"GSM/LTE"| GSM
+    GSM --- GAZ

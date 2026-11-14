@@ -1,6 +1,6 @@
 # 02. Przepływy danych (Data Flow Diagram)
 
-> Etap 1 – mapa tego, **kto z kim rozmawia, czym i po co**. DFD jest bazą dla podziału na strefy i kanały (etap 2), reguł ACL (etap 3) i analizy STRIDE (etap 4) – STRIDE robi się per przepływ i per element DFD.
+> Mapa tego, **kto z kim rozmawia, czym i po co**. DFD jest bazą dla podziału na strefy i kanały ([Etap 1](../sprawozdania/etap-1-architektura.md)), reguł ACL (spotkanie 2) i analizy STRIDE (spotkanie 3) – STRIDE robi się per przepływ i per element DFD.
 
 ## 1. Notacja
 

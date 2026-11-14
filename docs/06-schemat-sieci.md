@@ -1,6 +1,6 @@
 # 06. Schemat sieci docelowej, adresacja i reguły zapór
 
-> Etap 2 – **oddanie: graficzny schemat sieci**. Fizyczno-logiczna realizacja stref i kanałów z [04-strefy-i-kanaly.md](04-strefy-i-kanaly.md): VLAN-y, adresacja, zapory, reguły. Wersje PNG/SVG diagramu są w katalogu [`diagramy/`](../diagramy/).
+> Zaplecze sprawozdania [Etapu 1](../sprawozdania/etap-1-architektura.md) – szczegółowy schemat sieci. Fizyczno-logiczna realizacja stref i kanałów z [04-strefy-i-kanaly.md](04-strefy-i-kanaly.md): VLAN-y, adresacja, zapory, reguły. Wersje PNG/SVG diagramu są w katalogu [`diagramy/`](../diagramy/).
 
 ## 1. Schemat sieci
 

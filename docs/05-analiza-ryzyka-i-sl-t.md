@@ -1,6 +1,6 @@
 # 05. Uproszczona analiza ryzyka i uzasadnienie SL-T
 
-> Etap 2 – dlaczego strefy mają takie, a nie inne docelowe poziomy bezpieczeństwa (SL-T). Analiza odpowiada krokom ZCR 2 i ZCR 5 z IEC 62443-3-2 w wersji uproszczonej. Pełne modelowanie zagrożeń (STRIDE, MITRE ATT&CK for ICS) jest w etapie 4.
+> Zaplecze sprawozdania [Etapu 1](../sprawozdania/etap-1-architektura.md) – dlaczego strefy mają takie, a nie inne docelowe poziomy bezpieczeństwa (SL-T). Analiza odpowiada krokom ZCR 2 i ZCR 5 z IEC 62443-3-2 w wersji uproszczonej. Pełne modelowanie zagrożeń (STRIDE, MITRE ATT&CK for ICS) to temat spotkania 3 (etap 4).
 
 ## 1. Poziomy bezpieczeństwa w IEC 62443
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Eksportuje diagramy Mermaid z dokumentacji do diagramy/*.svg i *.png.
+"""Eksportuje diagramy Mermaid do diagramy/*.svg i *.png.
 
-Źródłem diagramów są bloki ```mermaid w plikach docs/*.md – katalog diagramy/
-zawiera tylko wygenerowane obrazy (do raportu i prezentacji).
+Źródła diagramów:
+  - bloki ```mermaid w plikach docs/*.md (lista DIAGRAMS poniżej),
+  - pliki diagramy/zrodla/*.mmd (diagramy do sprawozdań; nazwa pliku = nazwa obrazu).
 
 Wymaga Node.js. Domyślnie używa `npx -y @mermaid-js/mermaid-cli@11`
 (przy pierwszym uruchomieniu pobierze Chromium). Można to zmienić zmiennymi:
@@ -10,7 +11,8 @@ Wymaga Node.js. Domyślnie używa `npx -y @mermaid-js/mermaid-cli@11`
     PUPPETEER_CONFIG="puppeteer.json"       – np. {"executablePath": "...Google Chrome"}
 
 Użycie:
-    python3 scripts/eksportuj_diagramy.py
+    python3 scripts/eksportuj_diagramy.py                        # wszystkie diagramy
+    python3 scripts/eksportuj_diagramy.py architektura-purdue    # tylko wskazane
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "diagramy"
+SOURCES = OUT / "zrodla"
 
 # (plik dokumentacji, numer bloku mermaid w pliku, nazwa wyjściowa)
 DIAGRAMS = [
@@ -36,26 +39,40 @@ DIAGRAMS = [
 ]
 
 
+def collect() -> list[tuple[str, str, str]]:
+    """Zwraca listę (opis źródła, kod Mermaid, nazwa wyjściowa)."""
+    jobs = []
+    for doc, index, name in DIAGRAMS:
+        text = (ROOT / "docs" / doc).read_text(encoding="utf-8")
+        blocks = re.findall(r"```mermaid\n(.*?)```", text, re.S)
+        if len(blocks) < index:
+            sys.exit(f"Brak bloku mermaid nr {index} w {doc}")
+        jobs.append((f"docs/{doc}", blocks[index - 1], name))
+    for src in sorted(SOURCES.glob("*.mmd")):
+        jobs.append((f"diagramy/zrodla/{src.name}", src.read_text(encoding="utf-8"), src.stem))
+    return jobs
+
+
 def main() -> int:
     mmdc = shlex.split(os.environ.get("MMDC", "npx -y @mermaid-js/mermaid-cli@11"))
     extra = ["-p", os.environ["PUPPETEER_CONFIG"]] if os.environ.get("PUPPETEER_CONFIG") else []
+    only = set(sys.argv[1:])
+    jobs = [j for j in collect() if not only or j[2] in only]
+    if only - {j[2] for j in jobs}:
+        print("Nieznane diagramy:", ", ".join(sorted(only - {j[2] for j in jobs})))
+        return 1
     OUT.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        for doc, index, name in DIAGRAMS:
-            text = (ROOT / "docs" / doc).read_text(encoding="utf-8")
-            blocks = re.findall(r"```mermaid\n(.*?)```", text, re.S)
-            if len(blocks) < index:
-                print(f"Brak bloku mermaid nr {index} w {doc}")
-                return 1
+        for label, code, name in jobs:
             src = Path(tmp) / f"{name}.mmd"
-            src.write_text(blocks[index - 1], encoding="utf-8")
+            src.write_text(code, encoding="utf-8")
             for ext, opts in (("svg", []), ("png", ["-w", "2400", "-b", "white"])):
                 dst = OUT / f"{name}.{ext}"
                 cmd = [*mmdc, *extra, "-q", "-i", str(src), "-o", str(dst), *opts]
                 if subprocess.run(cmd).returncode != 0:
-                    print(f"Błąd eksportu: {doc} → {dst.name}")
+                    print(f"Błąd eksportu: {label} → {dst.name}")
                     return 1
-            print(f"OK: diagramy/{name}.svg, .png  ← docs/{doc}")
+            print(f"OK: diagramy/{name}.svg, .png  ← {label}")
     return 0
 
 
