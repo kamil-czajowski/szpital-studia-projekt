@@ -102,7 +102,7 @@ Scenariusz opisuje szpital, który *zintegrował* BMS z infrastrukturą medyczn�
 | BMS | System zarządzania budynkiem |
 | DDC | Sterownik bezpośredniego sterowania cyfrowego (Direct Digital Control) |
 | EWS | Stacja inżynierska (Engineering Workstation) |
-| IDMZ | Przemysłowa strefa zdemilitaryzowana (Purdue 3.5) |
+| IDMZ | Przemysłowa strefa zdemilitaryzowana – bufor między IT i OT (w modelu Purdue 0–3 część poziomu 3) |
 | LOX / VIE | Ciekły tlen / zbiornik kriogeniczny z parownikiem |
 | MTD | Maksymalny tolerowany czas niedostępności |
 | SL-T / SL-C / SL-A | Docelowy / możliwy do osiągnięcia przez komponent / osiągnięty poziom bezpieczeństwa |

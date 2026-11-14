@@ -14,17 +14,17 @@
 
 | Strefa | Nazwa | Purdue | Aktywa | Maks. krytyczność | SL-T | Uzasadnienie wydzielenia |
 |---|---|---|---|---|---|---|
-| **Z0** | Internet i podmioty zewnętrzne | 5 | EXT-01, serwisanci, dostawca tlenu | K3 | – (niezaufana) | Poza kontrolą szpitala |
-| **Z1** | IT szpitala | 4 | IT-01, IT-02 | K2 | – (poza SUC, niezaufana) | Główne źródło zagrożeń (phishing, ransomware); zarządzana przez Dział IT |
-| **Z2** | IDMZ | 3.5 | DMZ-01…DMZ-04 | K1 (bastion) | **3** | Bufor: żaden przepływ nie przechodzi wprost z IT do OT |
-| **Z3** | Usługi centralne OT | 3 | OT-01…OT-06 | K1 | **3** (FR1–FR3: 4) | Broker, Node-RED, PKI i NTP obsługują wszystkie strefy; egzekwują ACL i tożsamość dla stref SL-T 4 |
+| **Z0** | Internet i podmioty zewnętrzne | 3 | EXT-01, serwisanci, dostawca tlenu | K3 | – (niezaufana) | Poza kontrolą szpitala |
+| **Z1** | IT szpitala | 3 | IT-01, IT-02 | K2 | – (poza SUC, niezaufana) | Główne źródło zagrożeń (phishing, ransomware); zarządzana przez Dział IT |
+| **Z2** | IDMZ | 3 | DMZ-01…DMZ-04 | K1 (bastion) | **3** | Bufor: żaden przepływ nie przechodzi wprost z IT do OT |
+| **Z3** | Usługi centralne OT | 2 | OT-01…OT-06 | K1 | **3** (FR1–FR3: 4) | Broker, Node-RED, PKI i NTP obsługują wszystkie strefy; egzekwują ACL i tożsamość dla stref SL-T 4 |
 | **Z4** | Nadzór i inżynieria | 2 | NAD-01, NAD-02 | K1 (EWS) | **3** | Ludzie i narzędzia o szerokich uprawnieniach; dostęp do stref krytycznych tylko kanałem C-09 |
 | **Z5** | HVAC krytyczny – blok operacyjny i izolatki | 0–2 | HVK-01…HVK-09 | K1 | **4** | Kaskada ciśnień sal – bezpośrednie zagrożenie życia; wymaganie scenariusza |
 | **Z6** | Gazy medyczne – tlen | 0–2 | GAZ-01…GAZ-08 | K1 | **4** | Zasilanie tlenem pacjentów; system alarmowy jest wyrobem medycznym; wymaganie scenariusza |
 | **Z7** | Zasilanie gwarantowane | 0–2 | ZAS-01…ZAS-05 | K1 | **3** | Automatyka SZR działa lokalnie i sprzętowo; sieć służy tylko do nadzoru (bez zapisu) |
 | **Z8** | HVAC ogólny | 0–2 | HVO-01…HVO-03 | K3 | **2** | Komfort oddziałów i biur; wydzielony, żeby nie obniżał poziomu Z5 |
-| **Z9** | Kontrola dostępu | 0–3 | KD-01…KD-03 | K2 | **3** | Chroni fizyczny dostęp do Z3, Z6, Z7; dane osobowe pracowników |
-| **Z10** | Monitoring bezpieczeństwa i Edge AI | 0–3 | MON-01…MON-04 | K2 | **3** | Detekcja musi być niezależna od monitorowanych systemów i odporna na wyłączenie przez intruza |
+| **Z9** | Kontrola dostępu | 0–2 | KD-01…KD-03 | K2 | **3** | Chroni fizyczny dostęp do Z3, Z6, Z7; dane osobowe pracowników |
+| **Z10** | Monitoring bezpieczeństwa i Edge AI | 0–2 | MON-01…MON-04 | K2 | **3** | Detekcja musi być niezależna od monitorowanych systemów i odporna na wyłączenie przez intruza |
 | **Z11** | Zarządzanie siecią (OOB) | – | NET-04 (+ interfejsy zarządzania NET-01…03) | K2 | **3** | Kto zarządza siecią, ten otwiera kanały – zarządzanie poza pasmem produkcyjnym |
 
 Uzasadnienie poziomów SL-T: [05-analiza-ryzyka-i-sl-t.md](05-analiza-ryzyka-i-sl-t.md).

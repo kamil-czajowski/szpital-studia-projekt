@@ -2,7 +2,7 @@
 
 Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzki, który zintegrował system zarządzania budynkiem (BMS) z wentylacją sal operacyjnych, instalacją tlenu medycznego i zasilaniem gwarantowanym. Cel: zaprojektować i zabezpieczyć to środowisko zgodnie z IEC 62443 (najwyższy SL-T dla stref krytycznych, mTLS, ACL), a następnie dodać detekcję anomalii Edge AI na ESP32.
 
-![Mapa architektury: poziomy Purdue, strefy i kanały](diagramy/architektura-purdue.png)
+![Mapa architektury: poziomy Purdue 0–3, strefy i kanały](diagramy/architektura-purdue.png)
 
 ## Sprawozdania
 
@@ -25,7 +25,7 @@ Zaplecze sprawozdań – na obronę i kolejne spotkania:
 | [00 – Scenariusz i założenia](docs/00-scenariusz-i-zalozenia.md) | Zakres (SUC), założenia A-01…A-09, stan obecny S-01…S-07, normy, słownik |
 | [01 – Inwentaryzacja aktywów](docs/01-inwentaryzacja-aktywow.md) | 51 klas aktywów, ocena C/I/A/S, krytyczność K1–K4, MTD |
 | [02 – Przepływy danych (DFD)](docs/02-przeplywy-danych-dfd.md) | DFD z granicami zaufania, tematy MQTT, macierz uprawnień pod ACL |
-| [03 – Model Purdue](docs/03-model-purdue.md) | Rozmieszczenie aktywów na poziomach 0–5, odstępstwa |
+| [03 – Model Purdue](docs/03-model-purdue.md) | Rozmieszczenie aktywów na poziomach 0–3, odstępstwa |
 | [04 – Strefy i kanały](docs/04-strefy-i-kanaly.md) | 12 stref, 13 kanałów, granice zaufania, przepływy zabronione |
 | [05 – Analiza ryzyka i SL-T](docs/05-analiza-ryzyka-i-sl-t.md) | Rejestr 12 ryzyk, reguła SL-T, wektory FR1–FR7, luka SL-C → SL-T |
 | [06 – Schemat sieci](docs/06-schemat-sieci.md) | VLAN-y, adresacja IP, reguły zapór, odwzorowanie w labie |

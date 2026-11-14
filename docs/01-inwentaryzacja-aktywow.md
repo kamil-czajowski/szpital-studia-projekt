@@ -87,51 +87,51 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **HVK-04** | Wentylatory central AHU-OR1…OR4 i AHU-IZ z falownikami | 10 | L0 | Z5 | Modbus RTU (RS-485) → HVK-06 | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
 | **HVK-05** | Sterowniki pomieszczeniowe sal (regulacja Δp i przepływu) | 12 | L1 | Z5 | BACnet MS/TP → router BACnet/IP (UDP 47808) | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **HVK-06** | Sterowniki DDC/PLC central AHU-OR1…OR4 i AHU-IZ | 5 | L1 | Z5 | BACnet/IP UDP 47808, HTTP 80 (serwer WWW) | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
-| **HVK-07** | Panele HMI sal operacyjnych (panel chirurga) | 8 | L2 | Z5 | BACnet/IP UDP 47808 | 1 | 3 | 2 | 3 | 🔴 K1 | ≤ 15 min |
+| **HVK-07** | Panele HMI sal operacyjnych (panel chirurga) | 8 | L1 | Z5 | BACnet/IP UDP 47808 | 1 | 3 | 2 | 3 | 🔴 K1 | ≤ 15 min |
 | **HVK-08** | Brama protokołów GW-HVK (BACnet/IP → MQTT) | 1 | L2 | Z5 | BACnet/IP (wewnątrz strefy), MQTT/TLS 8883 (wyjście do OT-01) | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **HVK-09** | Nastawy i definicje trybów pracy sal (operacja / dyżur / septyczny) | — | L1 | Z5 | — | 1 | 3 | 2 | 3 | 🔴 K1 | ≤ 4 h (odtworzenie z kopii) |
 | **GAZ-01** | Zbiornik ciekłego tlenu (VIE) z parownikami | 1 | L0 | Z6 | 4–20 mA (poziom, ciśnienie) → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **GAZ-02** | Rampy butlowe O₂ (zasilanie rezerwowe) z automatycznym przełączaniem | 2 | L0 | Z6 | Styki bezpotencjałowe → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **GAZ-03** | Przetworniki ciśnienia O₂ w strefowych skrzynkach zaworowych | 10 | L0 | Z6 | 4–20 mA → GAZ-04 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **GAZ-04** | Panele alarmowe gazów medycznych (strefowe + centralny) | 11 | L1 | Z6 | Modbus RTU/TCP 502, styki | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
-| **GAZ-05** | Węzły IoT ESP32 – ciśnienie O₂ (monitoring nadzorczy, Edge AI) | 10 | L1 | Z6 | MQTT/TLS 8883 (Ethernet PoE) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
-| **GAZ-06** | Węzły IoT ESP32 – stężenie O₂ w powietrzu | 4 | L1 | Z6 | MQTT/TLS 8883 (Ethernet PoE) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
+| **GAZ-05** | Węzły IoT ESP32 – ciśnienie O₂ (monitoring nadzorczy, Edge AI) | 10 | L0 | Z6 | MQTT/TLS 8883 (Ethernet PoE) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
+| **GAZ-06** | Węzły IoT ESP32 – stężenie O₂ w powietrzu | 4 | L0 | Z6 | MQTT/TLS 8883 (Ethernet PoE) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 1 min |
 | **GAZ-07** | Brama protokołów GW-GAZ (Modbus → MQTT) | 1 | L2 | Z6 | Modbus TCP 502 (odczyt), MQTT/TLS 8883 (wyjście do OT-01) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **GAZ-08** | Modem telemetryczny dostawcy tlenu (GSM/LTE) | 1 | L1 | Z6 | GSM/LTE, protokół dostawcy | 2 | 2 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **ZAS-01** | Agregaty prądotwórcze ze sterownikami | 2 | L1 | Z7 | Modbus TCP 502, HTTP 80 | 2 | 3 | 3 | 3 | 🔴 K1 | 0 (przy zaniku sieci) |
 | **ZAS-02** | Rozdzielnica główna z SZR (samoczynne załączanie rezerwy) | 1 | L1 | Z7 | Modbus TCP 502, sygnały twarde | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **ZAS-03** | UPS bloku operacyjnego i OIOM | 4 | L1 | Z7 | SNMP v2c (UDP 161), HTTP 80 | 1 | 3 | 3 | 3 | 🔴 K1 | 0 (praca ciągła) |
 | **ZAS-04** | Brama protokołów GW-ZAS (Modbus/SNMP → MQTT) | 1 | L2 | Z7 | Modbus TCP 502, SNMPv3, MQTT/TLS 8883 (wyjście do OT-01) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
-| **ZAS-05** | Harmonogramy testów i przeglądów agregatów | — | L1/L3 | Z7 | — | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
+| **ZAS-05** | Harmonogramy testów i przeglądów agregatów | — | L1–L3 | Z7 | — | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **HVO-01** | Sterowniki DDC central ogólnych (oddziały, administracja) | 20 | L1 | Z8 | BACnet/IP UDP 47808 | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 4 h |
 | **HVO-02** | Czujniki i siłowniki HVAC ogólnego | ok. 300 | L0 | Z8 | 0–10 V, BACnet MS/TP | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
 | **HVO-03** | Brama protokołów GW-HVO (BACnet → MQTT) | 1 | L2 | Z8 | BACnet/IP, MQTT/TLS 8883 (wyjście do OT-01) | 1 | 2 | 2 | 1 | 🟡 K3 | ≤ 4 h |
 | **KD-01** | Kontrolery kontroli dostępu | 12 | L1 | Z9 | TCP (protokół producenta), OSDP v2 (RS-485) do czytników | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
 | **KD-02** | Kontaktrony drzwi pomieszczeń krytycznych | 6 | L0 | Z9 | Wejście cyfrowe → KD-01 (równolegle MON-01) | 1 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
-| **KD-03** | Serwer kontroli dostępu | 1 | L3 | Z9 | HTTPS 443, MQTT/TLS 8883 (wyjście do OT-01) | 3 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
-| **OT-01** | Broker MQTT (Mosquitto) – klaster 2 węzłów | 2 | L3 | Z3 | MQTT/TLS 8883 (mTLS); obecnie MQTT 1883 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
-| **OT-02** | Node-RED – integracja, logika BMS, dashboard operatora | 1 (+1 rezerwowy) | L3 | Z3 | HTTPS 1880 (edytor), MQTT/TLS 8883, HTTPS 8086 do OT-03 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
-| **OT-03** | Historian szeregów czasowych (InfluxDB) | 1 | L3 | Z3 | HTTPS 8086 | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 24 h |
-| **OT-04** | PKI OT – Root CA (offline) i Issuing CA | 2 | L3 | Z3 | Offline / HTTP 80 (publikacja CRL) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h (wydawanie) |
-| **OT-05** | Serwer czasu NTP (stratum 1, odbiornik GNSS) | 1 | L3 | Z3 | NTP UDP 123 | 1 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
-| **OT-06** | Serwer kopii zapasowych OT | 1 | L3 | Z3 | SSH/SFTP 22 | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
+| **KD-03** | Serwer kontroli dostępu | 1 | L2 | Z9 | HTTPS 443, MQTT/TLS 8883 (wyjście do OT-01) | 3 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
+| **OT-01** | Broker MQTT (Mosquitto) – klaster 2 węzłów | 2 | L2 | Z3 | MQTT/TLS 8883 (mTLS); obecnie MQTT 1883 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
+| **OT-02** | Node-RED – integracja, logika BMS, dashboard operatora | 1 (+1 rezerwowy) | L2 | Z3 | HTTPS 1880 (edytor), MQTT/TLS 8883, HTTPS 8086 do OT-03 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
+| **OT-03** | Historian szeregów czasowych (InfluxDB) | 1 | L2 | Z3 | HTTPS 8086 | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 24 h |
+| **OT-04** | PKI OT – Root CA (offline) i Issuing CA | 2 | L2 | Z3 | Offline / HTTP 80 (publikacja CRL) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h (wydawanie) |
+| **OT-05** | Serwer czasu NTP (stratum 1, odbiornik GNSS) | 1 | L2 | Z3 | NTP UDP 123 | 1 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
+| **OT-06** | Serwer kopii zapasowych OT | 1 | L2 | Z3 | SSH/SFTP 22 | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
 | **NAD-01** | Stacje operatorskie BMS | 2 | L2 | Z4 | HTTPS 443 → OT-02 | 2 | 3 | 3 | 2 | 🟠 K2 | ≤ 15 min |
 | **NAD-02** | Stacja inżynierska (EWS) | 1 | L2 | Z4 | BACnet/IP, Modbus TCP, SSH 22, USB (programowanie ESP32) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h |
 | **MON-01** | Edge AI „Strażnik” (ESP32-S3, model TinyML) | 1 | L2 | Z10 | MQTT/TLS 8883 (subskrypcja tylko-do-odczytu), wejście cyfrowe z KD-02 | 1 | 3 | 2 | 2 | 🟠 K2 | ≤ 4 h |
 | **MON-02** | Lokalny sygnalizator alarmu (syrena, lampa, przekaźnik) | 2 | L0 | Z10 | GPIO / przekaźnik ← MON-01 | 1 | 2 | 2 | 2 | 🟠 K2 | ≤ 4 h |
-| **MON-03** | Kolektor logów / SIEM OT | 1 | L3 | Z10 | Syslog TLS 6514, HTTPS 443 | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 24 h |
-| **MON-04** | Pasywny sensor IDS OT (SPAN/TAP) | 1 | L3 | Z10 | Kopia ruchu (jednokierunkowo), interfejs nasłuchu bez IP | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
-| **DMZ-01** | Broker MQTT w IDMZ (replika tylko-do-odczytu) | 1 | L3.5 | Z2 | MQTT/TLS 8883 | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
-| **DMZ-02** | Jump host / bastion zdalnego dostępu | 1 | L3.5 | Z2 | HTTPS 443 (portal), RDP 3389 / SSH 22 (do Z4) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h |
-| **DMZ-03** | Serwer dystrybucji aktualizacji i sygnatur AV | 1 | L3.5 | Z2 | HTTPS 443 | 1 | 3 | 1 | 2 | 🟠 K2 | > 24 h |
-| **DMZ-04** | Reverse proxy + dashboard tylko-do-odczytu dla IT | 1 | L3.5 | Z2 | HTTPS 443 | 2 | 2 | 1 | 1 | 🟡 K3 | > 24 h |
-| **NET-01** | Zapora brzegowa FW-1 (Internet/IT ↔ IDMZ, VPN z MFA) | 2 (HA) | granica L4/L3.5 | Z0/Z1/Z2 | IPsec/SSL VPN, HTTPS 443 | 2 | 3 | 3 | 2 | 🟠 K2 | ≤ 4 h |
-| **NET-02** | Zapora OT FW-2 z DPI protokołów przemysłowych | 2 (HA) | granica L3.5/L3 i stref OT | Z2–Z11 | — (filtracja L3–L7) | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
+| **MON-03** | Kolektor logów / SIEM OT | 1 | L2 | Z10 | Syslog TLS 6514, HTTPS 443 | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 24 h |
+| **MON-04** | Pasywny sensor IDS OT (SPAN/TAP) | 1 | L2 | Z10 | Kopia ruchu (jednokierunkowo), interfejs nasłuchu bez IP | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
+| **DMZ-01** | Broker MQTT w IDMZ (replika tylko-do-odczytu) | 1 | L3 | Z2 | MQTT/TLS 8883 | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
+| **DMZ-02** | Jump host / bastion zdalnego dostępu | 1 | L3 | Z2 | HTTPS 443 (portal), RDP 3389 / SSH 22 (do Z4) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h |
+| **DMZ-03** | Serwer dystrybucji aktualizacji i sygnatur AV | 1 | L3 | Z2 | HTTPS 443 | 1 | 3 | 1 | 2 | 🟠 K2 | > 24 h |
+| **DMZ-04** | Reverse proxy + dashboard tylko-do-odczytu dla IT | 1 | L3 | Z2 | HTTPS 443 | 2 | 2 | 1 | 1 | 🟡 K3 | > 24 h |
+| **NET-01** | Zapora brzegowa FW-1 (Internet/IT ↔ IDMZ, VPN z MFA) | 2 (HA) | L3 (granica Internet/IT ↔ IDMZ) | Z0/Z1/Z2 | IPsec/SSL VPN, HTTPS 443 | 2 | 3 | 3 | 2 | 🟠 K2 | ≤ 4 h |
+| **NET-02** | Zapora OT FW-2 z DPI protokołów przemysłowych | 2 (HA) | granica L3/L2 i stref OT | Z2–Z11 | — (filtracja L3–L7) | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **NET-03** | Przełączniki zarządzalne OT (rdzeń + dostęp; VLAN, 802.1X/MAB) | 15 | — | Z3–Z10 | 802.1Q, 802.1X, SSH (zarządzanie z Z11) | 1 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **NET-04** | Stacja zarządzania siecią (OOB) | 1 | — | Z11 | SSH 22, HTTPS 443, SNMPv3 | 3 | 3 | 2 | 2 | 🟠 K2 | ≤ 24 h |
-| **IT-01** | System HIS (system informacji szpitalnej) | 1 | L4 | Z1 | HTTPS 443 | 3 | 3 | 3 | 2 | 🟠 K2 | ≤ 4 h |
-| **IT-02** | Stacje robocze i sieć biurowa (w tym biuro DT) | ok. 1500 | L4 | Z1 | Różne | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
-| **EXT-01** | Platforma Edge Impulse (chmura) | — | L5 | Z0 | HTTPS 443 (tylko ze środowiska deweloperskiego) | 2 | 2 | 1 | 1 | 🟡 K3 | > 24 h |
+| **IT-01** | System HIS (system informacji szpitalnej) | 1 | L3 | Z1 | HTTPS 443 | 3 | 3 | 3 | 2 | 🟠 K2 | ≤ 4 h |
+| **IT-02** | Stacje robocze i sieć biurowa (w tym biuro DT) | ok. 1500 | L3 | Z1 | Różne | 2 | 2 | 2 | 1 | 🟡 K3 | ≤ 24 h |
+| **EXT-01** | Platforma Edge Impulse (chmura) | — | L3 | Z0 | HTTPS 443 (tylko ze środowiska deweloperskiego) | 2 | 2 | 1 | 1 | 🟡 K3 | > 24 h |
 
 #### Szczegóły: dane, właściciel, uzasadnienie krytyczności, słabości stanu obecnego
 

@@ -1,35 +1,44 @@
-%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 28, "rankSpacing": 44}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 24, "rankSpacing": 40}}}%%
 flowchart TB
-    %% &nbsp; na końcu tytułów poziomów przesuwa tytuł w lewo, żeby nie przecinały go linie kanałów
+    %% Model Purdue 0–3 jak na dashboardzie prowadzącego: 3 = DMZ i IT, 2 = nadzór OT, 1 = sterowanie, 0 = proces.
+    %% &nbsp; na końcu tytułów poziomów przesuwa tytuł w lewo, żeby nie przecinały go linie kanałów.
     classDef untr fill:#f1f5f9,stroke:#64748b,color:#0f172a,stroke-dasharray:5 3
     classDef sl4 fill:#fee2e2,stroke:#b91c1c,color:#0f172a,stroke-width:3px
     classDef sl3 fill:#ffedd5,stroke:#c2410c,color:#0f172a
     classDef sl2 fill:#fef9c3,stroke:#a16207,color:#0f172a
     classDef fw fill:#0f172a,stroke:#020617,color:#ffffff
 
-    subgraph L45["Poziom 4–5 · Internet i IT szpitala (niezaufane)"]
+    subgraph P3["Poziom 3 · DMZ i sieć biurowa (IT)"]
         Z0["Z0 · Internet<br/>serwisanci · dostawca O₂"]:::untr
         Z1["Z1 · IT szpitala<br/>HIS · stacje robocze"]:::untr
+        FW1{{"FW-1 · VPN z MFA"}}:::fw
+        Z2["Z2 · IDMZ · SL-T 3<br/>broker tylko do odczytu<br/>bastion · mirror aktualizacji"]:::sl3
     end
-    FW1{{"FW-1 · zapora brzegowa · VPN z MFA"}}:::fw
-    subgraph L35["Poziom 3.5 · IDMZ&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-        Z2["Z2 · IDMZ · VLAN 20 · SL-T 3<br/>broker tylko do odczytu<br/>bastion · mirror aktualizacji"]:::sl3
+    FW2{{"FW-2 · granica IT/OT · domyślnie blokuj"}}:::fw
+    subgraph P2["Poziom 2 · nadzór (OT)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        Z3["<b>Z3 · broker MQTT</b> · Node-RED<br/>historian · PKI · NTP · SL-T 3*"]:::sl3
+        Z4["Z4 · stacje operatorskie<br/>i inżynierska · SL-T 3"]:::sl3
+        Z10["Z10 · SIEM · IDS<br/>Strażnik AI · SL-T 3"]:::sl3
+        G5["<b>Z5 · brama</b><br/>SL-T 4"]:::sl4
+        G6["<b>Z6 · brama</b><br/>SL-T 4"]:::sl4
+        G7["Z7 · brama<br/>SL-T 3"]:::sl3
+        G8["Z8 · brama<br/>SL-T 2"]:::sl2
+        K9["Z9 · serwer KD<br/>SL-T 3"]:::sl3
     end
-    FW2{{"FW-2 · DPI · domyślnie blokuj"}}:::fw
-    subgraph L3["Poziom 3 · usługi obiektu&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-        Z3["<b>Z3 · Usługi OT</b> · VLAN 30 · SL-T 3*<br/>broker MQTT · Node-RED<br/>historian · PKI · NTP"]:::sl3
-        Z11["Z11 · Zarządzanie siecią<br/>VLAN 110 · SL-T 3"]:::sl3
+    subgraph P1["Poziom 1 · sterowanie podstawowe&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        C5["<b>Z5 · sterowniki sal</b><br/>i central · panele sal"]:::sl4
+        C6["<b>Z6 · panele alarmowe</b><br/>tlenu"]:::sl4
+        C7["Z7 · sterowniki<br/>agregatów · SZR · UPS"]:::sl3
+        C8["Z8 · sterowniki<br/>HVAC ogólnego"]:::sl2
+        C9["Z9 · kontrolery<br/>KD"]:::sl3
     end
-    subgraph L2["Poziom 2 · nadzór i monitoring"]
-        Z4["Z4 · Nadzór i inżynieria<br/>operatorzy · stacja inżynierska<br/>VLAN 40 · SL-T 3"]:::sl3
-        Z10["Z10 · Monitoring i Edge AI<br/>SIEM · IDS · Strażnik AI<br/>VLAN 100 · SL-T 3"]:::sl3
-    end
-    subgraph L0["Poziom 0–2 · strefy obiektowe: czujniki · sterowniki · brama MQTT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-        Z5["<b>Z5 · HVAC sal OR i izolatek</b><br/>VLAN 50 · SL-T 4"]:::sl4
-        Z6["<b>Z6 · Tlen medyczny</b><br/>VLAN 60 · SL-T 4"]:::sl4
-        Z7["Z7 · Zasilanie<br/>VLAN 70 · SL-T 3"]:::sl3
-        Z8["Z8 · HVAC ogólny<br/>VLAN 80 · SL-T 2"]:::sl2
-        Z9["Z9 · Kontrola dostępu<br/>VLAN 90 · SL-T 3"]:::sl3
+    subgraph P0["Poziom 0 · proces fizyczny&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+        S5["<b>Z5 · czujniki Δp</b><br/>przepustnice · wentylatory"]:::sl4
+        S6["<b>Z6 · zbiornik O₂ · rampy</b><br/>przetworniki ciśnienia"]:::sl4
+        E6["<b>Z6 · węzły ESP32</b><br/>ciśnienie i stężenie O₂"]:::sl4
+        S7["Z7 · agregaty<br/>rozdzielnia"]:::sl3
+        S8["Z8 · czujniki<br/>i siłowniki"]:::sl2
+        S9["Z9 · kontaktrony<br/>drzwi"]:::sl3
     end
 
     Z0 -->|"C-11 · VPN → bastion"| FW1
@@ -37,18 +46,27 @@ flowchart TB
     FW1 --> Z2
     Z2 ---|"C-01 · most MQTT z OT"| FW2
     FW2 --- Z3
-    FW2 ---|"C-13"| Z11
     Z3 ---|"C-02"| Z4
     Z3 ---|"C-08"| Z10
-    Z3 ===|"C-03 · SL 4"| Z5
-    Z3 ===|"C-04 · SL 4"| Z6
-    Z3 ---|"C-05"| Z7
-    Z3 ---|"C-06"| Z8
-    Z3 ---|"C-07"| Z9
-    Z4 -.->|"C-09 · serwis na żądanie"| L0
+    Z3 ===|"C-03 · SL 4"| G5
+    Z3 ===|"C-04 · SL 4"| G6
+    Z3 ---|"C-05"| G7
+    Z3 ---|"C-06"| G8
+    Z3 ---|"C-07"| K9
+    G5 --- C5
+    G6 --- C6
+    G7 --- C7
+    G8 --- C8
+    K9 --- C9
+    C5 --- S5
+    C6 --- S6
+    C7 --- S7
+    C8 --- S8
+    C9 --- S9
+    Z3 ===|"C-04 · ESP32 → broker"| E6
+    Z4 -.->|"C-09 · serwis na żądanie"| P1
 
-    style L45 fill:#f8fafc,stroke:#94a3b8
-    style L35 fill:#fff7ed,stroke:#fdba74
-    style L3 fill:#eff6ff,stroke:#93c5fd
-    style L2 fill:#f5f3ff,stroke:#c4b5fd
-    style L0 fill:#fef2f2,stroke:#fca5a5
+    style P3 fill:#f8fafc,stroke:#94a3b8
+    style P2 fill:#eff6ff,stroke:#93c5fd
+    style P1 fill:#f5f3ff,stroke:#c4b5fd
+    style P0 fill:#fef2f2,stroke:#fca5a5

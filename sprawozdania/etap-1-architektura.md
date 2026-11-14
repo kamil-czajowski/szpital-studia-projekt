@@ -4,7 +4,7 @@ Projekt bezpiecznej architektury według IEC 62443-3-2: podział na strefy (zone
 
 ## Strefy (Zones) i kanały (Conduits)
 
-- **Model Purdue** oddziela IT szpitala i Internet (poziomy 4–5) od OT (poziomy 0–3). Między nimi jest **IDMZ** (poziom 3.5) z dwiema zaporami – nie ma bezpośredniego ruchu IT ↔ OT.
+- **Model Purdue (poziomy 0–3):** 3 – DMZ i sieć biurowa (IT), 2 – nadzór OT (broker, serwery, stacje operatorskie, bramy), 1 – sterowanie (sterowniki, panele sal), 0 – proces fizyczny (czujniki, siłowniki, węzły ESP32). Granica IT/OT biegnie między poziomami 3 i 2 i prowadzi tylko przez **IDMZ** i zaporę FW-2 – nie ma bezpośredniego ruchu IT ↔ OT.
 - **Strefa** grupuje aktywa o tej samej krytyczności i funkcji. Sale operacyjne i tlen nie dzielą sieci z wentylacją komfortu.
 - **Kanał** to jedyna dozwolona droga między strefami. Resztę blokuje zapora FW-2 (filtruje też ruch między strefami OT) i ACL brokera.
 - **Do stref krytycznych nikt się nie łączy.** Bramy w Z5 i Z6 same łączą się z brokerem (MQTT 8883, mTLS). BACnet i Modbus nie wychodzą poza strefę.
@@ -12,25 +12,25 @@ Projekt bezpiecznej architektury według IEC 62443-3-2: podział na strefy (zone
 
 ## Mapa architektury
 
-![Mapa architektury: poziomy Purdue, strefy i kanały](../diagramy/architektura-purdue.png)
+![Mapa architektury: poziomy Purdue 0–3, strefy i kanały](../diagramy/architektura-purdue.png)
 
-Gruba linia – kanał SL 4; przerywana – kanał otwierany tylko na okno serwisowe. Broker jest na poziomie 3, bo obsługuje wszystkie strefy; bramy protokołów stoją na poziomie 2 wewnątrz stref. Odstępstwo od Purdue: węzły ESP32 (poziom 1) publikują wprost do brokera (poziom 3) – kompensuje to mTLS i ACL pozwalające tylko na publikację. Pełny schemat sieci z adresacją IP i regułami zapór: [docs/06](../docs/06-schemat-sieci.md).
+Gruba linia – kanał SL 4; przerywana – kanał otwierany tylko na okno serwisowe. Każda strefa obiektowa (Z5–Z9) ma własną kolumnę: czujniki (0) → sterowniki (1) → brama MQTT (2; w Z9 serwer KD), a z brokerem łączy się tylko element poziomu 2. Odstępstwo od Purdue: węzły ESP32 (poziom 0) publikują wprost do brokera (poziom 2), z pominięciem poziomu 1 – kompensuje to mTLS i ACL pozwalające tylko na publikację. Pełne mapowanie aktywów: [docs/03](../docs/03-model-purdue.md); schemat sieci z adresacją IP i regułami zapór: [docs/06](../docs/06-schemat-sieci.md).
 
 ### Strefy
 
 | Strefa | Co zawiera | Purdue | SL-T |
 |---|---|:-:|:-:|
-| Z0 Internet | serwisanci, dostawca tlenu, chmura Edge Impulse | 5 | niezaufana |
-| Z1 IT szpitala | HIS, stacje robocze | 4 | niezaufana |
-| Z2 IDMZ | broker tylko do odczytu, bastion z MFA, mirror aktualizacji | 3.5 | 3 |
-| Z3 Usługi OT | broker MQTT, Node-RED, historian, PKI, NTP, kopie zapasowe | 3 | 3* |
+| Z0 Internet | serwisanci, dostawca tlenu, chmura Edge Impulse | 3 | niezaufana |
+| Z1 IT szpitala | HIS, stacje robocze | 3 | niezaufana |
+| Z2 IDMZ | broker tylko do odczytu, bastion z MFA, mirror aktualizacji | 3 | 3 |
+| Z3 Usługi OT | broker MQTT, Node-RED, historian, PKI, NTP, kopie zapasowe | 2 | 3* |
 | Z4 Nadzór i inżynieria | stacje operatorskie, stacja inżynierska | 2 | 3 |
 | **Z5 HVAC krytyczny** | czujniki, sterowniki, panele i brama sal operacyjnych i izolatek | 0–2 | **4** |
 | **Z6 Tlen medyczny** | zbiornik, rampy, panele alarmowe, węzły ESP32, brama | 0–2 | **4** |
 | Z7 Zasilanie | agregaty, SZR, UPS, brama | 0–2 | 3 |
 | Z8 HVAC ogólny | sterowniki i czujniki oddziałów, brama | 0–2 | 2 |
-| Z9 Kontrola dostępu | kontrolery, kontaktrony, serwer KD | 0–3 | 3 |
-| Z10 Monitoring i Edge AI | SIEM, IDS, Strażnik ESP32 | 0–3 | 3 |
+| Z9 Kontrola dostępu | kontrolery, kontaktrony, serwer KD | 0–2 | 3 |
+| Z10 Monitoring i Edge AI | SIEM, IDS, Strażnik ESP32 | 0–2 | 3 |
 | Z11 Zarządzanie siecią | stacja zarządzania poza pasmem produkcyjnym | – | 3 |
 
 \* Z3 ma SL-T 3, ale w uwierzytelnianiu, autoryzacji i integralności (FR1–FR3) poziom 4 – broker i PKI nadają tożsamości i uprawnienia urządzeniom ze stref SL-T 4.
