@@ -47,6 +47,7 @@ Kategoria STRIDE jest wstępna – rozwinięcie w etapie 4.
 |---|---|---|---|---|:-:|:-:|---|
 | R-01 | Zapis BACnet z dowolnego hosta zmienia tryb sali lub nastawę Δp; kaskada ciśnień odwraca się w trakcie zabiegu lub w izolatce | Z1 → płaska sieć → HVK-05/06 | Z5 | T, E | 5 | 4 | 🔴 20 |
 | R-02 | Fałszywa telemetria ciśnienia O₂ maskuje rzeczywisty spadek albo wywołuje fałszywy alarm i niepotrzebne przełączenie na butle | anonimowy MQTT 1883 | Z6 | S, T | 5 | 3 | 🔴 15 |
+| R-13 | Fałszywa telemetria różnicy ciśnień Δp dla HVAC OR3 trafia na temat bramy przez anonimowy MQTT; operator nadzoru widzi nieprawdziwy pomiar i może opóźnić reakcję. Lokalny analogowy tor do HVK-05 nie jest zmieniany. | host w płaskiej sieci OT → broker MQTT → temat HVK-08 | Z3, pośrednio Z5 | S, T | 3 | 4 | 🟠 12 |
 | R-03 | Ransomware z sieci IT szyfruje broker, Node-RED i historian; szpital traci nadzór nad całym obiektem | Z1 → Z3 | Z3 (pośrednio Z5–Z7) | D | 4 | 4 | 🔴 16 |
 | R-04 | DoS brokera lub sieci (zalew połączeń, burza rozgłoszeniowa) – brak nadzoru i poleceń | dowolny host w sieci OT | Z3, Z5 | D | 4 | 3 | 🟠 12 |
 | R-05 | Przejęcie stacji inżynierskiej (phishing, TeamViewer) i ciche zmiany logiki sterowników | Z0/Z1 → NAD-02 → Z5/Z6 | Z5, Z6 | T, E | 5 | 3 | 🔴 15 |
@@ -64,9 +65,11 @@ Macierz ryzyka (ID ryzyk w polach):
 |---|---|---|---|---|---|
 | **5 katastrofalny** | | R-06, R-07 | R-02, R-05 | **R-01** | |
 | **4 poważny** | | | R-04, R-08, R-09 | R-03 | |
-| **3 umiarkowany** | | R-12 | R-10 | | |
+| **3 umiarkowany** | | R-12 | R-10 | R-13 | |
 | **2 mały** | | | | R-11 | |
 | **1 pomijalny** | | | | | |
+
+> R-13 jest cyfrowym wariantem fałszywej telemetrii ciśnienia HVAC opisanym w etapie 4; R-02 dotyczy odrębnego aktywa, czyli ciśnienia tlenu. R-13 ocenia skutek dla nadzoru (S=3), a nie niepotwierdzony bezpośredni wpływ na lokalną regulację.
 
 ## 5. Reguła wyznaczania SL-T
 
@@ -88,7 +91,7 @@ Dodatkowe zasady:
 |---|---|:-:|---|
 | Z5 HVAC krytyczny | R-01 (20), R-05 (15), R-04, R-08 | **4** | Skutek katastrofalny (życie), ryzyko krytyczne, protokoły bez uwierzytelnienia; scenariusz wprost wymaga najwyższego SL-T |
 | Z6 Gazy medyczne | R-02 (15), R-05 (15), R-07, R-08 | **4** | Jak wyżej; dodatkowo ukryty kanał zewnętrzny (GSM) i węzły IoT dostępne fizycznie |
-| Z3 Usługi centralne OT | R-03 (16), R-04 | **3** (FR1–FR3: 4) | Skutek 4 – utrata nadzoru, ale pętle regulacji działają lokalnie (tryb wyspowy). Broker i PKI egzekwują tożsamość i ACL dla stref SL 4, dlatego identyfikacja, autoryzacja i integralność mają poziom 4 |
+| Z3 Usługi centralne OT | R-03 (16), R-04, R-13 (12) | **3** (FR1–FR3: 4) | Skutek 4 – utrata nadzoru, ale pętle regulacji działają lokalnie (tryb wyspowy). Broker i PKI egzekwują tożsamość i ACL dla stref SL 4, dlatego identyfikacja, autoryzacja i integralność mają poziom 4 |
 | Z7 Zasilanie gwarantowane | R-06 (10), R-10 | **3** | Skutek 5, ale prawdopodobieństwo niskie po zaprojektowaniu strefy tylko do odczytu: SZR i rozruch agregatów działają sprzętowo, bez sieci. Jeśli zapis Modbus musiałby zostać – SL-T rośnie do 4 |
 | Z4 Nadzór i inżynieria | R-05 (droga ataku) | **3** | Brak trwałego połączenia z Z5/Z6 – dostęp tylko kanałem C-09 (SL 4, domyślnie zamknięty). Gdyby C-09 był stale otwarty, Z4 musiałaby mieć SL-T 4 |
 | Z2 IDMZ | R-03, R-05 (droga ataku z IT i Internetu) | **3** | Pierwsza linia obrony przed ransomware z IT i przed nadużyciem dostępu serwisowego |

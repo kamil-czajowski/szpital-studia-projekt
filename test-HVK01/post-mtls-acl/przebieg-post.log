@@ -1,0 +1,4 @@
+﻿kod_pub=0 | czas_UTC=2026-11-22T12:18:13.438Z | payload={"ts":"2026-11-22T12:18:13.438Z","v":15,"u":"Pa","q":"good","seq":1}
+kod_pub=0 | czas_UTC=2026-11-22T12:21:58.073Z | payload={"ts":"2026-11-22T12:21:58.073Z","v":2,"u":"Pa","q":"good","seq":2}
+czas_UTC=2026-11-22T12:27:21.492Z | klient=test-injector-01 | payload={"ts":"2026-11-22T12:27:21.492Z","v":15,"u":"Pa","q":"good","seq":3} | kod_pub=0
+kod_pub=0 | czas_UTC=2026-11-22T12:33:26.183Z | payload={"ts":"2026-11-22T12:33:26.183Z","v":15,"u":"Pa","q":"good","seq":4}
