@@ -1,0 +1,68 @@
+1795010722: mosquitto version 2.1.2 starting
+1795010722: Config loaded from C:\Users\Lenovo\Desktop\test-HVK01\mosquitto.conf.
+1795010722: Bridge support available.
+1795010722: Persistence support available.
+1795010722: TLS support available.
+1795010722: TLS-PSK support available.
+1795010722: Websockets support available.
+1795010722: Opening ipv4 listen socket on port 1883.
+1795010722: mosquitto version 2.1.2 running
+1795010732: New connection from 127.0.0.1:50320 on port 1883.
+1795010732: New client connected from 127.0.0.1:50320 as monitor-01 (p4, c1, k60).
+1795010732: No will message specified.
+1795010732: Sending CONNACK to monitor-01 (0, 0)
+1795010732: Received SUBSCRIBE from monitor-01
+1795010732: 	smartmed/hvk/or3/gw-hvk-01/tele/dp_pa (QoS 1)
+1795010732: monitor-01 1 smartmed/hvk/or3/gw-hvk-01/tele/dp_pa
+1795010732: Sending SUBACK to monitor-01
+1795010793: Received PINGREQ from monitor-01
+1795010793: Sending PINGRESP to monitor-01
+1795010852: Received PINGREQ from monitor-01
+1795010852: Sending PINGRESP to monitor-01
+1795010913: Received PINGREQ from monitor-01
+1795010913: Sending PINGRESP to monitor-01
+1795010972: Received PINGREQ from monitor-01
+1795010972: Sending PINGRESP to monitor-01
+1795011033: Received PINGREQ from monitor-01
+1795011033: Sending PINGRESP to monitor-01
+1795011092: Received PINGREQ from monitor-01
+1795011092: Sending PINGRESP to monitor-01
+1795011152: Received PINGREQ from monitor-01
+1795011152: Sending PINGRESP to monitor-01
+1795011212: Received PINGREQ from monitor-01
+1795011212: Sending PINGRESP to monitor-01
+1795011270: New connection from 127.0.0.1:54840 on port 1883.
+1795011270: New client connected from 127.0.0.1:54840 as gw-hvk-01 (p4, c1, k60).
+1795011270: No will message specified.
+1795011270: Sending CONNACK to gw-hvk-01 (0, 0)
+1795011270: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
+1795011270: Sending PUBLISH to monitor-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
+1795011270: Sending PUBACK to gw-hvk-01 (m1, rc0)
+1795011270: Received PUBACK from monitor-01 (Mid: 1, RC:0)
+1795011270: Client gw-hvk-01 [127.0.0.1:54840] disconnected: connection closed by client.
+1795011324: New connection from 127.0.0.1:60086 on port 1883.
+1795011324: New client connected from 127.0.0.1:60086 as gw-hvk-01 (p4, c1, k60).
+1795011324: No will message specified.
+1795011324: Sending CONNACK to gw-hvk-01 (0, 0)
+1795011324: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (72 bytes))
+1795011324: Sending PUBLISH to monitor-01 (d0, q1, r0, m2, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (72 bytes))
+1795011324: Sending PUBACK to gw-hvk-01 (m1, rc0)
+1795011324: Received PUBACK from monitor-01 (Mid: 2, RC:0)
+1795011324: Client gw-hvk-01 [127.0.0.1:60086] disconnected: connection closed by client.
+1795011370: New connection from 127.0.0.1:60094 on port 1883.
+1795011370: New client connected from 127.0.0.1:60094 as test-injector-01 (p4, c1, k60).
+1795011370: No will message specified.
+1795011370: Sending CONNACK to test-injector-01 (0, 0)
+1795011370: Received PUBLISH from test-injector-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
+1795011370: Sending PUBLISH to monitor-01 (d0, q1, r0, m3, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
+1795011370: Sending PUBACK to test-injector-01 (m1, rc0)
+1795011370: Received PUBACK from monitor-01 (Mid: 3, RC:0)
+1795011370: Client test-injector-01 [127.0.0.1:60094] disconnected: connection closed by client.
+1795011408: New connection from 127.0.0.1:60106 on port 1883.
+1795011408: New client connected from 127.0.0.1:60106 as gw-hvk-01 (p4, c1, k60).
+1795011408: No will message specified.
+1795011408: Sending CONNACK to gw-hvk-01 (0, 0)
+1795011408: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (72 bytes))
+1795011408: Sending PUBLISH to monitor-01 (d0, q1, r0, m4, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (72 bytes))
+1795011408: Sending PUBACK to gw-hvk-01 (m1, rc0)
+1795011408: Received PUBACK from monitor-01 (Mid: 4, RC:0)

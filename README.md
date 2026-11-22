@@ -10,7 +10,7 @@ Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzk
 |---|---|---|---|
 | 1 | [Etap 0 – Inwentaryzacja i ryzyko](sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) · [Etap 1 – Model Purdue i architektura](sprawozdania/etap-1-architektura.md) | Tabela inwentaryzacji + schemat sieci | ✅ gotowe, do przeglądu zespołu |
 | 2 | MQTT: TLS/mTLS, PKI, ACL | Dowód w Wiresharku + plik ACL | ⏳ |
-| 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | Macierz zagrożeń + logi incydentu | ⏳ |
+| 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | [Raport Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) · dowody: `test-HVK01/` | 🟡 wariant podatny udokumentowany; test po mTLS/ACL do wykonania |
 | 4 | Edge AI (Edge Impulse, TinyML, ESP32) | Metryki DR/FPR/latencja + lokalny alarm | ⏳ |
 | 5 | Obrona projektu | Prezentacja, ograniczenia rozwiązania | ⏳ |
 

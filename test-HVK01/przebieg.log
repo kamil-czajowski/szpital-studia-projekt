@@ -1,0 +1,5 @@
+2026-11-18T14:14:30.2611352Z | klient=gw-hvk-01 | pomiar=15 Pa | seq=1 | kod=0
+2026-11-18T14:15:24.9198190Z | klient=gw-hvk-01 | pomiar=2 Pa | seq=2 | kod=0
+2026-11-18T14:16:10.9323239Z | klient=test-injector-01 | pomiar=15 Pa | seq=1 | kod=0
+2026-11-18T14:16:48.7620751Z | klient=gw-hvk-01 | pomiar=2 Pa | seq=3 | kod=0
+2026-11-18T14:17:58.4586271Z | klient=gw-hvk-01 | pomiar=15 Pa | seq=4 | kod=0
