@@ -9,7 +9,7 @@ Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzk
 | Spotkanie | Zakres | Oddanie | Status |
 |---|---|---|---|
 | 1 | [Etap 0 – Inwentaryzacja i ryzyko](sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) · [Etap 1 – Model Purdue i architektura](sprawozdania/etap-1-architektura.md) | Tabela inwentaryzacji + schemat sieci | ✅ gotowe, do przeglądu zespołu |
-| 2 | MQTT: TLS/mTLS, PKI, ACL | Dowód w Wiresharku + plik ACL | ✅ certyfikaty, TLS/mTLS na 8883, ACL i dowody w `test-HVK01/` |
+| 2 | MQTT: TLS/mTLS, PKI, ACL | [Etap 3 – Bezpieczeństwo komunikacji](sprawozdania/etap-3-bezpieczenstwo-komunikacji.md) (dowód w Wiresharku + plik ACL) · lab: `studia-iot-pkt3/` | 🟡 lab z TLS i ACL gotowy; broker i logowanie do uzgodnienia w [#29](https://github.com/kamil-czajowski/szpital-studia-projekt/issues/29), tematy do zmiany na szpitalne |
 | 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | [Raport Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) · dowody: `test-HVK01/` | 🟡 oba warianty testu HVK-01 udokumentowane; zakres całego DFD do uzgodnienia |
 | 4 | Edge AI (Edge Impulse, TinyML, ESP32) | Metryki DR/FPR/latencja + lokalny alarm | ⏳ |
 | 5 | Obrona projektu | Prezentacja, ograniczenia rozwiązania | ⏳ |

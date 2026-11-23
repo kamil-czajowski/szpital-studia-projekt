@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Data wykonania** | 23.11.2026 |
-| **Repozytorium** | <https://gitea.rvbvkrol.uk/matik/studia-iot-pkt3> |
+| **Lab** | [`studia-iot-pkt3/`](../studia-iot-pkt3/) · instrukcja: [INSTRUKCJA.md](../studia-iot-pkt3/INSTRUKCJA.md) |
 
 ## 1. Cel ćwiczenia
 
@@ -59,11 +59,11 @@ Certyfikaty wygenerowano skryptem `scripts/generate-certs.sh` (OpenSSL) w trzech
 
 Poprawność łańcucha zaufania potwierdzono poleceniem `openssl verify -CAfile certs/ca.crt certs/server.crt` (wynik `OK`).
 
-![Rys. 1. Generowanie CA, klucza i certyfikatu serwera oraz weryfikacja łańcucha](screeny/Screenshot_20261123_190437.png)
+![Rys. 1. Generowanie CA, klucza i certyfikatu serwera oraz weryfikacja łańcucha](../studia-iot-pkt3/screeny/Screenshot_20261123_190437.png)
 
 *Rys. 1. Wynik skryptu `generate-certs.sh` i weryfikacja certyfikatu serwera względem CA.*
 
-![Rys. 2. Szczegóły certyfikatu serwera](screeny/Screenshot_20261123_190120.png)
+![Rys. 2. Szczegóły certyfikatu serwera](../studia-iot-pkt3/screeny/Screenshot_20261123_190120.png)
 
 *Rys. 2. Szczegóły certyfikatu serwera (`openssl x509 -text`): wystawca = CA, podmiot CN = emqx, klucz RSA 2048, rozszerzenia X509v3 (CA:FALSE, TLS Web Server Authentication, Subject Alternative Name).*
 
@@ -97,17 +97,17 @@ authentication = [
 - Żadne konto nie ma uprawnień superużytkownika, bo superużytkownik omija reguły ACL.
 - Po skonfigurowaniu uwierzytelniania broker odrzuca klientów anonimowych i klientów z błędnym hasłem.
 
-![Rys. 3. Konta w EMQX Dashboard](screeny/Screenshot_20261123_191134.png)
+![Rys. 3. Konta w EMQX Dashboard](../studia-iot-pkt3/screeny/Screenshot_20261123_191134.png)
 
 *Rys. 3. Konta urządzeń we wbudowanej bazie EMQX (Dashboard → Access Control → Authentication → Built-in Database); żadne nie jest superużytkownikiem.*
 
 Działanie uwierzytelniania sprawdzono w panelu symulatora. Próba połączenia jako `czujnik_cisnienia` z błędnym hasłem została odrzucona kodem **CONNACK 0x86 — Bad user name or password** (rys. 4). Połączenie z poprawnym hasłem zakończyło się sukcesem: `CONNACK: Success`, publikacja statusu `online` i subskrypcja tematu komend (rys. 5).
 
-![Rys. 4. Odrzucenie połączenia z błędnym hasłem](screeny/Screenshot_20261123_191319.png)
+![Rys. 4. Odrzucenie połączenia z błędnym hasłem](../studia-iot-pkt3/screeny/Screenshot_20261123_191319.png)
 
 *Rys. 4. Broker odrzuca połączenie z błędnym hasłem (CONNACK 0x86).*
 
-![Rys. 5. Poprawne połączenie czujnika](screeny/Screenshot_20261123_191406.png)
+![Rys. 5. Poprawne połączenie czujnika](../studia-iot-pkt3/screeny/Screenshot_20261123_191406.png)
 
 *Rys. 5. Poprawne uwierzytelnienie konta `czujnik_cisnienia` (połączenie bez szyfrowania, port 1883).*
 
@@ -157,7 +157,7 @@ authorization {
 {deny, all}.
 ```
 
-![Rys. 6. Plik acl.conf](screeny/Screenshot_20261123_191602.png)
+![Rys. 6. Plik acl.conf](../studia-iot-pkt3/screeny/Screenshot_20261123_191602.png)
 
 *Rys. 6. Plik `acl.conf` użyty w ćwiczeniu.*
 
@@ -197,7 +197,7 @@ listeners.ssl.default {
 
 Listener jawny na porcie 1883 pozostawiono celowo, aby porównać ruch nieszyfrowany i szyfrowany. Nieużywane listenery WebSocket (8083/8084) wyłączono. Rysunek 7 pokazuje uruchomienie środowiska: broker w stanie `healthy`, listener `tcp:default` na `0.0.0.0:1883` i listener `ssl:default` na `0.0.0.0:8883` (`running: true`), a listenery `ws`/`wss` wyłączone.
 
-![Rys. 7. Uruchomienie brokera i listenery](screeny/Screenshot_20261123_190620.png)
+![Rys. 7. Uruchomienie brokera i listenery](../studia-iot-pkt3/screeny/Screenshot_20261123_190620.png)
 
 *Rys. 7. `docker compose up`, `docker compose ps` i `emqx ctl listeners` — broker nasłuchuje na portach 1883 i 8883.*
 
@@ -209,7 +209,7 @@ Ruch przechwycono kontenerem `sniffer` i obejrzano na żywo w Wiresharku: `./scr
 
 #### Dowód nr 1 — brak zabezpieczeń (port 1883)
 
-![Rys. 8. Ruch MQTT bez szyfrowania na porcie 1883](screeny/Screenshot_20261123_191734.png)
+![Rys. 8. Ruch MQTT bez szyfrowania na porcie 1883](../studia-iot-pkt3/screeny/Screenshot_20261123_191734.png)
 
 *Rys. 8. Przechwycony ruch MQTT na porcie 1883 — temat i treść wiadomości widoczne jawnym tekstem.*
 
@@ -222,7 +222,7 @@ Analiza:
 
 #### Dowód nr 2 — po zabezpieczeniu (port 8883, TLS)
 
-![Rys. 9. Uścisk dłoni TLS i zaszyfrowany ruch na porcie 8883](screeny/Screenshot_20261123_195042.png)
+![Rys. 9. Uścisk dłoni TLS i zaszyfrowany ruch na porcie 8883](../studia-iot-pkt3/screeny/Screenshot_20261123_195042.png)
 
 *Rys. 9. Ruch na porcie 8883: zamknięcie poprzedniej sesji, uścisk dłoni TCP i TLS 1.2 nowej sesji, a następnie wyłącznie rekordy „Application Data”; na dole rozwinięty rekord z polem „Encrypted Application Data”.*
 
@@ -262,7 +262,7 @@ Test przeprowadzono w panelu symulatora, zalogowanym jako `czujnik_cisnienia`. W
 docker compose logs -f emqx | grep --line-buffered -E 'denied|not_authorized|authentication_failure'
 ```
 
-![Rys. 10. Logi brokera — odrzucenie publikacji](screeny/Screenshot_20261123_192046.png)
+![Rys. 10. Logi brokera — odrzucenie publikacji](../studia-iot-pkt3/screeny/Screenshot_20261123_192046.png)
 
 *Rys. 10. Logi EMQX: odrzucone uwierzytelnienie oraz odmowa publikacji (odpowiednik „Denied PUBLISH”).*
 
@@ -303,6 +303,8 @@ Analogicznie zweryfikowano pozostałe reguły:
    - zabezpieczenie panelu administracyjnego EMQX (HTTPS, silne hasło, dostęp tylko z sieci administracyjnej).
 
 ## 5. Pliki projektu
+
+Ścieżki względem katalogu [`studia-iot-pkt3/`](../studia-iot-pkt3/).
 
 | Plik | Zawartość |
 |---|---|
