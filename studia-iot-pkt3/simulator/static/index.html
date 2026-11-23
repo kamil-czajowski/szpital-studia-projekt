@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Symulator PT-101 · MQTT</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" class="gauge" aria-hidden="true"><path d="M12 4a9 9 0 0 0-9 9 9 9 0 0 0 2 5.6h14A9 9 0 0 0 21 13a9 9 0 0 0-9-9Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 13 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13" r="1.6" fill="currentColor"/></svg>
+    <div>
+      <h1>Symulator czujnika ciśnienia</h1>
+      <p class="sub">MQTT 5 · broker EMQX · <span id="sensorIdLabel">PT-101</span></p>
+    </div>
+  </div>
+  <div id="connPill" class="pill pill-off"><span class="dot"></span><span id="connText">Rozłączono</span></div>
+</header>
+
+<main class="grid">
+  <!-- ======================= POŁĄCZENIE ======================= -->
+  <section class="card" id="connCard">
+    <h2>1. Połączenie z brokerem</h2>
+
+    <div class="segmented" role="radiogroup" aria-label="Tryb transmisji">
+      <button type="button" class="seg" data-mode="plain" role="radio">
+        <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
+        <span><b>Bez szyfrowania</b><small>MQTT · port 1883</small></span>
+      </button>
+      <button type="button" class="seg" data-mode="tls" role="radio">
+        <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span><b>Szyfrowane TLS</b><small>MQTTS · port 8883</small></span>
+      </button>
+    </div>
+    <p class="hint" id="modeHint"></p>
+
+    <div class="row">
+      <label class="grow">Host brokera<input id="host" autocomplete="off"></label>
+      <label class="w-port">Port<input id="port" type="number" min="1" max="65535"></label>
+    </div>
+
+    <div id="tlsBox" class="subbox">
+      <div class="row">
+        <label class="grow">Wersja TLS
+          <select id="tlsVersion">
+            <option value="1.2">TLS 1.2 (pełny handshake widoczny w Wiresharku)</option>
+            <option value="1.3">TLS 1.3</option>
+            <option value="auto">Automatycznie (najwyższa)</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="verify"> Weryfikuj certyfikat brokera (zaufane CA + nazwa hosta)</label>
+      <label>Plik certyfikatu CA (w kontenerze)<input id="caFile" autocomplete="off"></label>
+    </div>
+
+    <div class="row">
+      <label class="grow">Konto
+        <select id="account">
+          <option value="czujnik">czujnik_cisnienia (urządzenie)</option>
+          <option value="scada">scada_panel (SCADA)</option>
+          <option value="bad">czujnik_cisnienia + błędne hasło</option>
+          <option value="anon">anonimowo (bez loginu)</option>
+          <option value="custom">własne…</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label class="grow">Użytkownik<input id="username" autocomplete="off"></label>
+      <label class="grow">Hasło<input id="password" type="password" autocomplete="off"></label>
+    </div>
+    <label>Client ID<input id="clientId" autocomplete="off"></label>
+
+    <div class="actions">
+      <button id="btnConnect" class="btn primary">Połącz</button>
+      <button id="btnDisconnect" class="btn">Rozłącz</button>
+    </div>
+
+    <dl id="tlsInfo" class="kv" hidden></dl>
+  </section>
+
+  <!-- ======================= POMIAR ======================= -->
+  <section class="card" id="sensorCard">
+    <h2>2. Czujnik — pomiary</h2>
+    <div class="readout">
+      <div>
+        <div class="value"><span id="pValue">—</span><span class="unit">bar</span></div>
+        <div class="meta">wartość zadana <b id="spLabel">6.0</b> bar · alarm &lt; <span id="loLabel">4.5</span> / &gt; <span id="hiLabel">7.5</span></div>
+      </div>
+      <span id="pStatus" class="badge">—</span>
+    </div>
+    <canvas id="chart" height="150" aria-label="Wykres ciśnienia"></canvas>
+
+    <div class="row">
+      <label class="grow">Temat telemetrii<input id="topic" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label>Interwał [s]<input id="interval" type="number" step="0.5" min="0.2"></label>
+      <label>QoS
+        <select id="qos"><option>0</option><option>1</option><option>2</option></select>
+      </label>
+      <label>Wartość zadana [bar]<input id="setpoint" type="number" step="0.1" min="0"></label>
+    </div>
+    <div class="actions">
+      <button id="btnStart" class="btn primary">Start</button>
+      <button id="btnStop" class="btn">Stop</button>
+      <button id="btnOnce" class="btn">Wyślij 1 pomiar</button>
+      <button id="btnSpike" class="btn ghost">Skok ciśnienia</button>
+    </div>
+    <p class="stats" id="stats"></p>
+  </section>
+
+  <!-- ======================= TEST ACL ======================= -->
+  <section class="card" id="aclCard">
+    <h2>3. Test uprawnień (ACL)</h2>
+    <p class="hint">Wyślij wiadomość na temat, do którego zalogowane konto nie ma prawa. Przy QoS 1 broker odpowie
+      <code>PUBACK 0x87 Not authorized</code>, a w logach EMQX pojawi się wpis o odmowie.</p>
+    <div class="chips" id="pubPresets">
+      <button type="button" class="chip deny" data-topic="zaklad/hala1/cisnienie/komendy" data-payload='{"cmd":"otworz_zawor","value":100}'>czujnik → komendy ✕</button>
+      <button type="button" class="chip deny" data-topic="zaklad/hala2/cisnienie/telemetria" data-payload='{"pressure":99.9}'>inna hala ✕</button>
+      <button type="button" class="chip ok" data-topic="zaklad/hala1/cisnienie/telemetria" data-payload='{"sensor_id":"PT-101","pressure":6.0,"unit":"bar"}'>telemetria ✓</button>
+      <button type="button" class="chip" data-topic="zaklad/hala1/cisnienie/komendy" data-payload='{"cmd":"set_interval","value":1}'>komenda SCADA</button>
+    </div>
+    <label>Temat<input id="pubTopic" autocomplete="off"></label>
+    <label>Treść (payload)<textarea id="pubPayload" rows="2" spellcheck="false"></textarea></label>
+    <div class="row end">
+      <label>QoS
+        <select id="pubQos"><option>0</option><option selected>1</option><option>2</option></select>
+      </label>
+      <label class="check inline"><input type="checkbox" id="pubRetain"> retain</label>
+      <button id="btnPublish" class="btn primary">Publikuj</button>
+    </div>
+
+    <div class="divider"></div>
+    <div class="row end">
+      <label class="grow">Subskrybuj temat<input id="subTopic" value="#" autocomplete="off"></label>
+      <button id="btnSubscribe" class="btn">Subskrybuj</button>
+    </div>
+    <p class="hint">Np. <code>#</code> lub <code>$SYS/#</code> — oba zabronione dla każdego konta.</p>
+  </section>
+
+  <!-- ======================= DZIENNIK ======================= -->
+  <section class="card" id="logCard">
+    <div class="card-head">
+      <h2>4. Dziennik zdarzeń</h2>
+      <div class="log-tools">
+        <label class="check inline"><input type="checkbox" id="hideTelemetry"> ukryj pomiary</label>
+        <button id="btnClear" class="btn small ghost">Wyczyść</button>
+      </div>
+    </div>
+    <ol id="log" class="log" aria-live="polite"></ol>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+ETAP 3: Bezpieczeństwo Komunikacji (Spotkanie 2)
+Cel: Wdrożenie szyfrowania oraz zasady najmniejszych uprawnień na brokerze MQTT. È MQX
+Zadania techniczne i koncepcyjne:
+• [] Wygenerowanie certyfikatów TLS (CA, klucz prywatny serwera, certyfikat serwera).
+• [] Utworzenie kont użytkowników dla urządzeń (np. czujnik_temp, scada_panel).
+• [] Napisanie pliku konfiguracyjnego ac1. conf nadającego odpowiednie prawa
+(read/write) do konkretnych tematów.
+[] Uruchomienie brokera na porcie bezpiecznym (np. 8883) i przetestowanie komunikacji.
+• [ ] Przeprowadzenie analizy ruchu w programie Wireshark.
+Wymagania do dokumentacji akademickiej (Sprawozdania):
+• [] Listing konfiguracyjny: Skopiowana zawartość pliku ac1. conf wraz z krótkim
+opisem, dlaczego dane urządzenie ma takie, a nie inne prawa.
+• [] Dowód z Wiresharka nr 1 (Brak zabezpieczeń): Zrzut ekranu pokazujący ruch
+na porcie 1883 z jawnym tekstem komunikatu i tematu.
+• [] Dowód z Wiresharka nr 2 (Po zabezpieczeniu): Zrzut ekranu pokazujący ruch
+TLS na porcie 8883 (widoczne Encrypted Application Data oraz proces
+uścisku dłoni TLS).
+• [] Dowód ACL: Zrzut ekranu z konsoli brokera (logów) pokazujący odrzucenie
+wiadomości (Denied PUBLISH), gdy symulowany klient próbował wykonać akçję
+poza swoimi uprawnieniami.

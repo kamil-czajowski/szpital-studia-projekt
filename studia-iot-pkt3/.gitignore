@@ -1,0 +1,9 @@
+# Klucze i certyfikaty generuje się lokalnie skryptem scripts/generate-certs.sh
+certs/*
+!certs/.gitkeep
+# Zrzuty ruchu i klucze sesji TLS
+captures/*
+!captures/.gitkeep
+.env
+__pycache__/
+*.pyc
