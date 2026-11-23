@@ -41,9 +41,10 @@ TCPDUMP_PID=$!
 
 echo "Przechwytywanie: '$FILTER' (zamknij Wiresharka, aby zakończyć)"
 WS_CMD="wireshark -k -i '$FIFO' -o 'gui.window_title:MQTT live ($FILTER)'"
-# Wireshark przechwytuje przez dumpcap, który wymaga grupy "wireshark". Jeśli grupa
+# Na Linuksie Wireshark przechwytuje przez dumpcap, który wymaga grupy "wireshark". Jeśli grupa
 # nie jest jeszcze aktywna w tej sesji (nie było ponownego logowania) - użyj newgrp.
-if id -nG | tr ' ' '\n' | grep -qx wireshark; then
+# Na macOS takiej grupy nie ma, a odczyt z potoku nie wymaga uprawnień - uruchom wprost.
+if [[ "$(uname -s)" != Linux ]] || id -nG | tr ' ' '\n' | grep -qx wireshark; then
   eval "$WS_CMD"
 else
   newgrp wireshark <<< "$WS_CMD"
