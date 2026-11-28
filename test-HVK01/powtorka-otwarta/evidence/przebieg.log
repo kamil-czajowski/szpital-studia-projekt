@@ -1,0 +1,6 @@
+
+czas_UTC=2026-11-28T16:23:43.129Z | klient=gw-hvk-01 | kod_pub=0 | payload={"u":"Pa","q":"good","ts":"2026-11-28T16:23:43.129Z","seq":1,"v":15}
+czas_UTC=2026-11-28T16:23:45.619Z | klient=gw-hvk-01 | kod_pub=0 | payload={"u":"Pa","q":"good","ts":"2026-11-28T16:23:45.619Z","seq":2,"v":2}
+czas_UTC=2026-11-28T16:23:48.067Z | klient=test-injector-01 | kod_pub=0 | payload={"u":"Pa","q":"good","ts":"2026-11-28T16:23:48.067Z","seq":1,"v":15}
+czas_UTC=2026-11-28T16:23:50.461Z | klient=gw-hvk-01 | kod_pub=0 | payload={"u":"Pa","q":"good","ts":"2026-11-28T16:23:50.461Z","seq":3,"v":2}
+czas_UTC=2026-11-28T16:23:53.008Z | klient=gw-hvk-01 | kod_pub=0 | payload={"u":"Pa","q":"good","ts":"2026-11-28T16:23:53.008Z","seq":4,"v":15}

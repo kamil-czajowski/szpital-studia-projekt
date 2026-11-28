@@ -16,6 +16,11 @@
 #
 # Wymaga: docker compose up -d   oraz   ./scripts/generate-certs.sh (certyfikaty gw-hvk-01, monitor-01, test-injector-01)
 set -euo pipefail
+
+# Git Bash/MSYS rewrites Linux paths such as /certs/... in Docker CLI arguments.
+# Preserve container paths so mosquitto_pub/sub can open mounted TLS files.
+export MSYS_NO_PATHCONV=1
+
 cd "$(dirname "$0")/.."
 OUT="${OUT:-../test-HVK01/post-mtls-acl-emqx}"
 mkdir -p "$OUT"

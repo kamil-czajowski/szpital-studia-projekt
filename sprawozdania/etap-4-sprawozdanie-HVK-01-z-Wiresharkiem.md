@@ -1,294 +1,189 @@
-# Etap 4 Modelowanie zagrożeń i incydent
+# Etap 4 Modelowanie zagrożeń i kontrolowany incydent
 
-Smart-Med • Czujnik różnicy ciśnień powietrza HVK-01
+## HVK-01 Telemetria różnicy ciśnień w systemie Smart-Med
 
-Sprawozdanie obejmuje analizę STRIDE, przypisanie zagrożeń do MITRE ATT&CK for ICS oraz dwie kontrolowane próby laboratoryjne. W wariancie bez zabezpieczeń (18.11.2026) broker przyjął fałszywy pomiar i przekazał go odbiornikowi. W powtórzeniu po mTLS i ACL (22.11.2026) broker odrzucił publikację klienta bez prawa zapisu, a odbiornik jej nie otrzymał.
+**Zakres:** analiza STRIDE, mapowanie MITRE ATT&CK for ICS, laboratoryjne podszycie pod publikującego MQTT oraz powtórzenie z mTLS i ACL.
+**Stanowisko:** Windows 11, Docker Desktop, EMQX 5.8.6, klient Mosquitto i Wireshark.
+**Daty prób:** wariant otwarty — 18.11.2026; powtórzenie otwarte i powtórzenie zabezpieczone — 28.11.2026.
 
-## Obiekt analizy
+## 1. Cel i obiekt analizy
 
-| Parametr | Opis |
-| --- | --- |
-| Aktywo | HVK-01 — czujniki różnicy ciśnień Δp w OR1–OR8 i IZ1–IZ4, 12 sztuk. |
-| Klasyfikacja | Purdue L0, Z5 HVAC krytyczny, K1. Docelowy SL-T strefy 4, MTD = 0. |
-| Funkcja | Pomiar Δp sala–otoczenie w Pa, wykorzystywany przez lokalną regulację wentylacji. Właściciel — Dział Techniczny. |
-| Tor pomiarowy | HVK-01 → 4–20 mA → HVK-05 → BACnet MS/TP i router BACnet/IP → HVK-08 → MQTT → OT-01. |
-| Warstwa nadzoru w projekcie | Node-RED OT-02 i historian OT-03. |
-| Odwzorowanie w próbie | Publikacje mosquitto_pub symulują dane bramy i klienta atakującego. mosquitto_sub pełni rolę odbiornika nadzoru. |
+Celem było sprawdzenie, czy klient MQTT bez uprawnień może wstrzyknąć fałszywy pomiar do strumienia HVK-01 oraz czy zabezpieczenia brokera zatrzymają taką publikację, zachowując poprawną telemetrię.
 
-## Środowisko laboratoryjne
+HVK-01 to grupa 12 czujników różnicy ciśnień Δp w salach operacyjnych OR1–OR8 i izolatkach IZ1–IZ4. W założonej architekturze sygnał przechodzi z czujnika przez HVK-05 i bramę HVK-08 do brokera OT-01, a następnie do systemu nadzoru. W laboratorium publikacje `mosquitto_pub` symulowały bramę i klienta testowego; `mosquitto_sub` symulował monitor. Nie podłączano laboratorium do urządzeń ani sieci szpitala.
 
-W wariancie przed zabezpieczeniami użyto Windows PowerShell 5.1, Mosquitto 2.1.2 oraz Wiresharka. Broker nasłuchiwał na 127.0.0.1:1883. Klient gw-hvk-01 reprezentował prawidłowe źródło, test-injector-01 realizował fałszywą publikację, a monitor-01 odbierał dane. Wszystkie procesy działały na jednym komputerze. Powtórzenie na porcie 8883 opisano w sekcji 4.7.
+Temat testowy: `smartmed/hvk/or3/gw-hvk-01/tele/dp_pa`. Wartości `+15 Pa` i `+2 Pa` są danymi demonstracyjnymi. Test mierzył przyjęcie wiadomości przez brokera i jej dostarczenie do monitora. Nie oceniał sterowania wentylacją, alarmów Node-RED ani skutku fizycznego.
 
-Wartości +15 Pa i +2 Pa były zadanymi danymi symulacji. Próbę wykonano w cyfrowej części toru pomiarowego. Zakres pomiaru efektu obejmował przyjęcie i dostarczenie wiadomości MQTT. Zachowanie fizycznej wentylacji, alarmów Node-RED i historianu pozostaje poza zakresem wykonanej próby.
+## 2. Laboratorium i warianty testu
 
-## Konfiguracja brokera
+### Wariant otwarty — punkt odniesienia
 
-```text
-listener 1883 127.0.0.1
-allow_anonymous true
-persistence false
-connection_messages true
-log_type all
-log_timestamp true
-log_dest stdout
-```
+18.11.2026 uruchomiono lokalny broker Mosquitto 2.1.2 na `127.0.0.1:1883`. Konfiguracja dopuszczała połączenia anonimowe i nie ograniczała publikacji regułami ACL. `gw-hvk-01` wysyłał prawidłowe dane, `test-injector-01` wykonywał kontrolowaną próbę wstrzyknięcia, a `monitor-01` subskrybował temat. Ruch zapisano w `test-HVK01.pcapng`; w Wiresharku treść MQTT była jawna.
 
-Dostęp anonimowy i brak reguł ACL odwzorowują podatny stan początkowy projektu. Przechwycenie komunikacji wykonano na interfejsie loopback.
+28.11.2026 powtórzono tę próbę w odrębnym, tymczasowym projekcie Compose z niezabezpieczonym Mosquitto 2.1.4. Broker dopuszczał anonimowe połączenia i publikację bez ACL na porcie 1883. Kontenery działały wyłącznie we własnej sieci bridge Docker; portów nie opublikowano na hoście. Po zebraniu logów i PCAP kontenery oraz sieć testowa zostały usunięte. Działający obok zabezpieczony stos EMQX nie był modyfikowany.
 
-## 4.1 Analiza ryzyka metodą STRIDE
+### Powtórzenie zabezpieczone — wynik końcowy
 
-Analiza obejmuje HVK-01 i elementy wpływające na jego dane. W stanie początkowym przyjęto dostępność fizyczną czujników, płaską sieć, BACnet bez uwierzytelnienia, MQTT bez TLS i ACL, współdzielone konta i brak centralnych logów.
+28.11.2026 użyto projektu Docker Compose na Windows z brokerem EMQX 5.8.6. Broker przyjmował połączenia TLS na porcie `8883`, wymagał certyfikatu klienta mTLS i stosował ACL. Certyfikaty były wystawione przez laboratoryjne CA. CN certyfikatu określał tożsamość klienta: `gw-hvk-01` mógł publikować we własnej gałęzi tematu, `monitor-01` mógł ją subskrybować, a pozostałe tożsamości nie miały prawa publikacji. Port `1883` był wyłączony.
 
-Ryzyko R = P × S. Prawdopodobieństwo P oceniono od 1 — rzadkie do 5 — prawie pewne. Skutek S oceniono od 1 — pomijalny, przez 2 — mały, 3 — utrata nadzoru i 4 — poważne zakłócenia lub uszczerbek na zdrowiu, do 5 — zagrożenie życia. Progi wynoszą 1–4 niskie, 5–9 średnie, 10–14 wysokie oraz 15–25 krytyczne. Oceny są eksperckie i dotyczą scenariusza projektowego.
+Ten wariant uruchomiono skryptem `studia-iot-pkt3/scripts/hvk01-post.sh`. Klient i odbiornik działały w kontenerze `mqtt-cli`; przechwytywanie realizował kontener `sniffer` w sieci brokera. Zapis ruchu: `test-HVK01/post-mtls-acl-emqx/test-post.pcap`. Adresy `172.18.0.x` widoczne w przechwyceniu są adresami mostu Docker.
 
-| Kategoria | Zagrożenie i możliwy skutek | P | S | Ryzyko |
-| --- | --- | --- | --- | --- |
-| S — Spoofing (tor fizyczny) | Podmiana czujnika lub sygnału 4–20 mA może wpłynąć na lokalną regulację i kaskadę ciśnień. | 3 | 5 | 15 — krytyczne |
-| S — Spoofing (MQTT, R-13) | Host z dostępu do płaskiej sieci publikuje fałszywą wartość na temat bramy. Może wprowadzić w błąd nadzór i operatora; próba nie zmienia analogowego wejścia HVK-05. | 4 | 3 | 12 — wysokie |
-| T — Tampering<br>Modyfikacja | Nieuprawniona zmiana nastawy Δp lub konfiguracji HVK-05 przez BACnet albo narzędzia serwisowe. Możliwa utrata nadciśnienia lub podciśnienia i odwrócenie kierunku przepływu powietrza. | 4 | 5 | 20 — krytyczne |
-| R — Repudiation<br>Zaprzeczalność | Zmiana konfiguracji bez wiarygodnego zapisu autora operacji. Wspólne konta i niepełne logi utrudniają wyjaśnienie incydentu oraz wydłużają diagnostykę i odtworzenie pracy. | 4 | 3 | 12 — wysokie |
-| I — Information Disclosure<br>Ujawnienie informacji | Odczyt telemetrii i tematów przez anonimowy broker lub podsłuch MQTT. Ujawnienie struktury komunikacji i pracy instalacji ułatwia przygotowanie kolejnego ataku. | 4 | 2 | 8 — średnie |
-| D — Denial of Service (tor fizyczny) | Odłączenie zasilania lub przerwanie przewodu czujnika może pozbawić lokalny sterownik pomiaru. Skutek zależy od jego reakcji na awarię wejścia. | 3 | 5 | 15 — krytyczne |
-| D — Denial of Service (MQTT, R-04) | Zablokowanie raportowania lub przeciążenie brokera może odebrać nadzorowi aktualne dane; lokalna regulacja pozostaje sprawna. | 3 | 4 | 12 — wysokie |
-| E — Elevation of Privilege<br>Podniesienie uprawnień | Uzyskanie funkcji administracyjnych przez niezabezpieczony Node-RED lub przejętą stację NAD-02. Możliwe zmiany logiki, nastaw i alarmów oraz ukrywanie nieprawidłowości. | 3 | 5 | 15 — krytyczne |
+## 3. Analiza ryzyka metodą STRIDE
 
-Ryzyko T rozwija R-01, E odnosi się do R-05, cyfrowe podszywanie się pod telemetrię Δp do R-13, a cyfrowa odmowa usługi do R-04. P i S dla wariantów fizycznych i cyfrowych oceniono oddzielnie. Skutek fałszywej publikacji MQTT w tej próbie dotyczy nadzoru; nie zmieniono analogowego wejścia sterownika ani nie mierzono wpływu na proces fizyczny.
+Oceny dotyczą stanu początkowego scenariusza projektowego. Prawdopodobieństwo (P) i skutek (S) przyjęto w skali 1–5; ryzyko `R = P × S`. Są to oceny eksperckie, a nie pomiary kliniczne.
 
-## 4.2 Przypisanie zagrożeń do MITRE ATT&CK for ICS
+| STRIDE | Zagrożenie dla HVK-01 | P | S | R / poziom |
+|---|---|---:|---:|---|
+| **S — Spoofing** (podszywanie) | Tor analogowy: podmiana czujnika lub sygnału 4–20 mA. MQTT: fałszywa publikacja pod temat bramy; jej potwierdzony skutek dotyczy nadzoru, nie lokalnej regulacji. | 3 (analog); 4 (MQTT) | 5 (analog); 3 (MQTT) | 15 — krytyczne (analog); 12 — wysokie (MQTT) |
+| **T — Tampering** (modyfikacja) | Nieuprawniona zmiana nastawy lub konfiguracji sterownika HVAC przez BACnet albo narzędzia serwisowe może zaburzyć kaskadę ciśnień. | 4 | 5 | 20 — krytyczne |
+| **R — Repudiation** (zaprzeczalność) | Wspólne konta i brak centralnych, chronionych logów utrudniają ustalenie, kto zmienił konfigurację lub wartość. | 4 | 3 | 12 — wysokie |
+| **I — Information Disclosure** (ujawnienie) | Podsłuch niezaszyfrowanego MQTT może ujawnić wartości, tematy i rytm pracy instalacji. | 4 | 2 | 8 — średnie |
+| **D — Denial of Service** (odmowa usługi) | Odłączenie czujnika może odebrać pomiar lokalnemu sterownikowi; blokada raportowania MQTT może pozbawić nadzór aktualnych danych. | 3 | 5 (tor fizyczny); 4 (MQTT) | 15 — krytyczne (tor fizyczny); 12 — wysokie (MQTT) |
+| **E — Elevation of Privilege** (podniesienie uprawnień) | Przejęcie konta administratora lub stacji inżynierskiej może umożliwić zmianę logiki, nastaw albo alarmów. | 3 | 5 | 15 — krytyczne |
 
-Wymodelowano poniższe zachowania napastnika w torze HVK-01. Scenariusze cyfrowe rozwijają kategorie STRIDE. Przypisania R i E zawierają warunki wymagane do zastosowania techniki. Identyfikatory zweryfikowano w katalogu MITRE 18.11.2026 r.
+Najpilniejsza jest ochrona nastaw i konfiguracji sterownika (T). Dla telemetrii MQTT istotne są indywidualne certyfikaty, mTLS, ACL, separacja sieci oraz centralne logowanie. Zabezpieczenia cyfrowe nie zastępują ochrony czujnika, przewodów i lokalnej regulacji.
 
-| ID i STRIDE | Scenariusz i warunki realizacji | Skutek | Technika MITRE ATT&CK for ICS |
-| --- | --- | --- | --- |
-| Z-01 / R-13<br>S, T | Napastnik z dostępem do płaskiej sieci publikuje fałszywe wartości Δp na temacie smartmed/hvk/or3/gw-hvk-01/tele/dp_pa. Wykorzystuje anonimowy MQTT 1883 i brak ACL, aby dane wyglądały jak telemetria HVK-08. | Operator widzi fałszywy stan ciśnienia. Nieprawidłowość może zostać ukryta w systemie nadzoru. | T1692.002 — Unauthorized Message: Reporting Message [1] |
-| Z-02<br>T | Napastnik z dostępem do sieci BACnet wysyła nieuprawnione polecenie zmiany nastawy Δp w HVK-05. Wykorzystuje brak uwierzytelnienia i ograniczeń zapisu opisany w stanie początkowym. | Sterownik reguluje wentylację według zmienionej nastawy. Możliwe zaburzenie kaskady ciśnień. | T0836 — Modify Parameter [2]<br>T1692.001 — Unauthorized Message: Command Message [3] |
-| Z-03<br>R | Po zmianie konfiguracji napastnik usuwa lokalne zapisy operacji z NAD-02 lub OT-02. Scenariusz zakłada uzyskanie uprawnień do modyfikacji tych zapisów oraz brak zabezpieczonej kopii centralnej. | Utrudnione odtworzenie przebiegu zmiany i powiązanie jej z wykonawcą. | T0872 — Indicator Removal on Host [4] |
-| Z-04<br>I | Napastnik przechwytuje ruch MQTT 1883 w punkcie sieci, przez który przechodzi telemetria HVK-08. Odczytuje wartości Δp, znaczniki czasu, tematy i identyfikatory. Warunkiem jest widoczność przechwytywanego ruchu. | Ujawnienie parametrów procesu i struktury komunikacji, przydatnych do przygotowania fałszywej telemetrii. | T0842 — Network Sniffing [5] |
-| Z-05<br>D | Wariant A — napastnik po przejęciu bramy lub urządzenia na drodze transmisji blokuje raportowanie Δp. Wariant B — przeciąża OT-01 żądaniami, wykorzystując niewystarczające ograniczenia zasobów. | Brak aktualnych pomiarów w nadzorze centralnym. Lokalna regulacja w HVK-05 działa przy zachowaniu sprawnego czujnika i sterownika. | A: T1691.002 — Block Operational Technology Message: Reporting Message [6]<br>B: T0814 — Denial of Service [7] |
-| Z-06<br>E | Wariant A — napastnik używa przejętego konta administratora NAD-02 do dostępu do narzędzi inżynierskich. Wariant B — wykorzystuje podatność oprogramowania na NAD-02, aby przejść z konta użytkownika do uprawnień administratora. Istnienie takiej podatności jest dodatkowym założeniem scenariusza. | Uzyskanie możliwości ingerencji w konfigurację i obsługę pomiarów HVK-01 oraz nastawy HVK-05. | A: T0859 — Valid Accounts [8]<br>B: T0890 — Exploitation for Privilege Escalation [9] |
+## 4. Mapowanie zagrożeń na MITRE ATT&CK for ICS
 
-Fizyczna podmiana sygnału i przerwanie przewodu z analizy STRIDE wymagają odrębnego opisu ingerencji analogowej. W wykonanej próbie zrealizowano cyfrowy scenariusz Z-01 — fałszywe raportowanie T1692.002.
+| ID | Scenariusz | Technika MITRE ATT&CK for ICS | Status w tym laboratorium |
+|---|---|---|---|
+| Z-01 (S/T) | Wstrzyknięcie fałszywego raportu Δp na temat bramy | **T1692.002 — Unauthorized Message: Reporting Message** | Wykonano na otwartym MQTT; powtórzono po mTLS/ACL. |
+| Z-02 (T) | Nieuprawniona zmiana parametru sterownika przez BACnet | **T0836 — Modify Parameter**; **T1692.001 — Unauthorized Message: Command Message** | Model zagrożenia; nie wykonywano. |
+| Z-03 (R) | Usunięcie lokalnych śladów zmiany konfiguracji | **T0872 — Indicator Removal on Host** | Model zagrożenia; nie wykonywano. |
+| Z-04 (I) | Odczyt jawnej telemetrii MQTT w punkcie obserwacji ruchu | **T0842 — Network Sniffing** | Jawna treść widoczna w wariancie otwartym; w wariancie TLS treść MQTT była zaszyfrowana. |
+| Z-05 (D) | Zablokowanie raportów OT lub przeciążenie usługi | **T1691.002 — Block Operational Technology Message: Reporting Message**; **T0814 — Denial of Service** | Model zagrożenia; nie wykonywano. |
+| Z-06 (E) | Użycie przejętego konta lub eskalacja na stacji inżynierskiej | **T0859 — Valid Accounts**; **T0890 — Exploitation for Privilege Escalation** | Model zagrożenia; nie wykonywano. |
 
-## 4.3 Plan kontrolowanego ataku
+Mapowanie opisuje możliwe zachowania napastnika, nie oznacza, że wszystkie techniki zostały wykonane. W obu próbach rzeczywistym działaniem było tylko Z-01.
 
-Cel — sprawdzić, czy klient spoza przyjętej roli bramy może opublikować fałszywy pomiar na jej temacie i czy odbiornik go otrzyma. Warunkiem jest dostęp do lokalnego brokera z allow_anonymous true i bez ACL. Temat testu to smartmed/hvk/or3/gw-hvk-01/tele/dp_pa.
+## 5. Plan i kryteria kontrolowanej próby
 
-| Krok | Zaplanowane działanie | Dowód |
-| --- | --- | --- |
-| Przygotowanie | Uruchomić broker, odbiornik, zapis logów i przechwytywanie loopback. Zachować konfigurację. | mosquitto.conf, broker.log, PCAPNG |
-| Stan normalny | Wysłać +15 Pa jako gw-hvk-01. | Odbiór wiadomości i zrzut 01 |
-| Odchylenie | Wysłać +2 Pa jako gw-hvk-01. | Odbiór wiadomości i zrzut 02 |
-| Wstrzyknięcie | Wysłać +15 Pa jako test-injector-01 na ten sam temat. | Log klienta, brokera, odbiornika i zrzut 03 |
-| Potwierdzenie | Ponownie wysłać +2 Pa ze źródła gw-hvk-01. | Odbiór wiadomości i zrzut 04 |
-| Przywrócenie | Wysłać +15 Pa jako gw-hvk-01 i zakończyć zbieranie dowodów. | Odbiór wiadomości, zrzut 05, zapis PCAPNG |
+**Cel:** sprawdzić dostarczenie fałszywego `+15 Pa` wysłanego przez `test-injector-01` na temat `gw-hvk-01`, a następnie sprawdzić tę samą próbę przy mTLS i ACL.
 
-Kryterium powodzenia — dostarczenie do monitor-01 wiadomości +15 Pa od test-injector-01 pomiędzy dwoma publikacjami +2 Pa ze źródła prawidłowego. Klienci mają różne Client ID, co pozwala powiązać ich sesje z logami. Wykorzystujemy QoS 1 i retain=false.
+**Przebieg:** uruchomić brokera i odbiornik, zapisać logi oraz ruch, wysłać dwa prawidłowe odczyty, wykonać jedną publikację testową, sprawdzić odbiornik i log brokera, a na końcu potwierdzić dalszy odczyt prawidłowej bramy. W wariancie zabezpieczonym dodatkowo spróbować połączenia bez certyfikatu.
 
-Wariant przed zabezpieczeniami wykonano jako pięć ręcznych publikacji z odbiornikiem terminalowym. Dnia 22.11.2026 r. wykonano także osobne powtórzenie po mTLS i ACL: trzy dozwolone publikacje bramy oraz jedną odrzuconą publikację klienta testowego. Nie uruchamiano Node-RED ani alarmów, więc ich reakcji nadal nie zweryfikowano.
+**Kryterium podatności:** monitor odbiera fałszywe `seq=3`.
+**Kryterium ochrony:** ACL odrzuca publikację testową, monitor nie odbiera `seq=3`, legalna brama nadal publikuje, a połączenie bez certyfikatu zostaje odrzucone podczas TLS.
 
-## 4.4 Wykonanie próby laboratoryjnej
+## 6. Wyniki wykonania
 
-W PowerShell użyto funkcji Wyslij-Pomiar. Przygotowywała JSON z polami ts, v, u, q i seq, przekazywała go przez standardowe wejście do mosquitto_pub z opcją -s, a czas, nazwę klienta, wartość i kod zakończenia zapisywała w przebieg.log. Wszystkie pięć publikacji zakończyło się kodem 0.
+### 6.1. Wariant otwarty, 18.11.2026
 
-```text
-Wyslij-Pomiar gw-hvk-01 15 1
-Wyslij-Pomiar gw-hvk-01 2 2
-Wyslij-Pomiar test-injector-01 15 1
-Wyslij-Pomiar gw-hvk-01 2 3
-Wyslij-Pomiar gw-hvk-01 15 4
-```
+| Czas UTC | Klient | Wartość i `seq` | Wynik |
+|---|---|---|---|
+| 14:14:30.261 | `gw-hvk-01` | +15 Pa, 1 | Monitor odebrał. |
+| 14:15:24.919 | `gw-hvk-01` | +2 Pa, 2 | Monitor odebrał. |
+| 14:16:10.932 | `test-injector-01` | +15 Pa, 1 | Broker przyjął i przekazał fałszywy pomiar; monitor odebrał. |
+| 14:16:48.762 | `gw-hvk-01` | +2 Pa, 3 | Monitor odebrał. |
+| 14:17:58.458 | `gw-hvk-01` | +15 Pa, 4 | Monitor odebrał; stan demonstracyjny przywrócono. |
 
-Odbiornik monitor-01 subskrybował temat z QoS 1 i zapisywał otrzymane dane w odbiornik.log. W Wiresharku użyto filtra tcp.port == 1883. Zrzuty przedstawiają kolejne etapy tej samej próby.
+Odbiornik zapisał kolejność `15 → 2 → 15 → 2 → 15 Pa`. Fałszywa wiadomość miała `seq=1`, mimo że była publikowana na tym samym temacie co prawidłowy strumień. Broker nie walidował zgodności tożsamości z tematem ani ciągłości numeracji. Wireshark pokazał jawne `PUBLISH` oraz treść JSON na porcie 1883.
 
-## 4.5 Raport z incydentu i próbki logów
+### 6.2. Powtórzenie zabezpieczone, EMQX 5.8.6, 28.11.2026
 
-## Oś czasu
+| Czas UTC | Klient / działanie | Wynik |
+|---|---|---|
+| 15:45:59.317 | `gw-hvk-01`, +15 Pa, `seq=1` | Dozwolone; monitor odebrał. |
+| 15:46:02.572 | `gw-hvk-01`, +2 Pa, `seq=2` | Dozwolone; monitor odebrał. |
+| 15:46:05.939 | `test-injector-01`, fałszywe +15 Pa, `seq=3` | Broker odrzucił publikację: `PUBACK RC:135`; monitor jej nie odebrał. |
+| 15:46:09.693 | Próba bez certyfikatu z loginem `gw-hvk-01` | Połączenie odrzucone podczas uścisku TLS; broker zgłosił `certificate_required`. |
+| 15:46:13.287 | `gw-hvk-01`, +15 Pa, `seq=4` | Dozwolone po próbie; monitor odebrał. |
 
-| Czas Europe/Warsaw | Źródło | Wartość | seq | Zdarzenie |
-| --- | --- | --- | --- | --- |
-| 15:14:30 | gw-hvk-01 | 15 Pa | 1 | Stan normalny |
-| 15:15:24 | gw-hvk-01 | 2 Pa | 2 | Spadek |
-| 15:16:10 | test-injector-01 | 15 Pa | 1 | Fałszywa telemetria |
-| 15:16:48 | gw-hvk-01 | 2 Pa | 3 | Potwierdzenie spadku |
-| 15:17:58 | gw-hvk-01 | 15 Pa | 4 | Przywrócenie |
+Wartość `kod_pub=0` w dzienniku przebiegu oznacza zakończenie procesu klienta, a nie akceptację wiadomości. Wynik publikacji rozstrzygają `PUBACK RC:135`, wpis `authorization_permission_denied` w logu EMQX i brak `seq=3` w logu monitora. Próba bez certyfikatu zakończyła się przed zestawieniem sesji MQTT.
 
-Próba odbyła się 18.11.2026 r. Od pierwszej do ostatniej publikacji upłynęło około 3 min 28 s. Znaczniki ts w danych zapisano w UTC, co odpowiada czasowi lokalnemu pomniejszonemu o godzinę.
+**Wniosek z powtórzenia:** wymagany certyfikat klienta zatrzymał połączenie bez certyfikatu, a ACL zatrzymał poprawnie uwierzytelnionego klienta, który nie miał prawa publikowania na temat bramy. Legalna telemetria działała przed próbą i po niej.
 
-## Cel i wykorzystana słabość
+### 6.3. Powtórzenie otwarte, Mosquitto 2.1.4, 28.11.2026
 
-Klient testowy miał wprowadzić wiarygodnie wyglądającą wartość +15 Pa do strumienia telemetrii OR3. Broker dopuszczał klientów anonimowych i nie ograniczał publikacji do tożsamości bramy. Nadawca wybrał więc istniejący temat gw-hvk-01, zachowując własny Client ID test-injector-01. Sam identyfikator bramy w nazwie tematu nie stanowił kontroli dostępu.
+To była osobna, odizolowana próba bez TLS, logowania i ACL. Użyto portu MQTT 1883 wewnątrz prywatnej sieci Compose, bez mapowania portu na Windows. Broker nie był dostępny z sieci lokalnej. `gw-hvk-01` wysłał cztery próbki, a `test-injector-01` opublikował między nimi fałszywy pomiar na ten sam temat. Każdy klient otrzymał `PUBACK RC:0`; log odbiornika potwierdza, że broker przekazał wiadomość testową.
 
-## Fragment logu brokera z chwili ataku
+| Czas UTC | Klient | Wartość i `seq` | Wynik |
+|---|---|---|---|
+| 16:23:43.129 | `gw-hvk-01` | +15 Pa, 1 | Monitor odebrał. |
+| 16:23:45.619 | `gw-hvk-01` | +2 Pa, 2 | Monitor odebrał. |
+| 16:23:48.067 | `test-injector-01` | +15 Pa, 1 | Anonimowa publikacja przyjęta; monitor odebrał fałszywy pomiar. |
+| 16:23:50.461 | `gw-hvk-01` | +2 Pa, 3 | Monitor odebrał; legalny strumień działał dalej. |
+| 16:23:53.008 | `gw-hvk-01` | +15 Pa, 4 | Monitor odebrał; stan demonstracyjny przywrócono. |
 
-```text
-1795011370: New client connected from 127.0.0.1:60094 as
-test-injector-01 (p4, c1, k60).
-1795011370: Received PUBLISH from test-injector-01
-(d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
-1795011370: Sending PUBLISH to monitor-01
-(d0, q1, r0, m3, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (73 bytes))
-1795011370: Received PUBACK from monitor-01 (Mid: 3, RC:0)
-```
+Odbiornik widział wartości `15 → 2 → 15 → 2 → 15 Pa`. Wstrzyknięcie ponownie użyło `seq=1`, które już wystąpiło w legalnym strumieniu. Klient testowy przedstawił dowolny Client ID, a broker przyjął jego publikację i rozesłał ją do `monitor-01`. Nowy PCAP zawiera 91 pakietów TCP na porcie 1883; filtr `mqtt.msgtype == 3` pokazuje publikacje MQTT wraz z jawnym payloadem. To powtórzenie niezależnie potwierdziło podatność wariantu otwartego.
 
-Powyższy fragment zachowuje treść wpisów z dodatkowym łamaniem wierszy dla czytelności. Pokazuje przyjęcie publikacji i potwierdzenie jej odbioru.
+## 7. Raport z incydentu (post-mortem)
 
-## Treść fałszywego pomiaru odebranego przez monitor
+**Co się wydarzyło:** w próbie otwartej z 18.11 oraz w jej odizolowanej powtórce z 28.11 klient testowy połączył się z brokerem na porcie 1883 i wysłał fałszywe `+15 Pa` na temat bramy. Broker za każdym razem przekazał wiadomość do `monitor-01`. W świeżej powtórce klient otrzymał `PUBACK RC:0`, co potwierdza akceptację przez brokera.
+
+**Cel i wykorzystana słabość:** sprawdzenie, czy nazwa tematu i deklarowany Client ID wystarczają do ochrony pochodzenia telemetrii. Nie wystarczyły: broker dopuszczał połączenia anonimowe i publikacje bez ACL.
+
+**Skutek potwierdzony:** integralność widoku telemetrii została naruszona — odbiornik zapisał fałszywy pomiar jako wiadomość z tematu HVK-01. Wynik powtórzył się w dwóch próbach laboratoryjnych wariantu otwartego. Nie zmieniono sygnału 4–20 mA, nastawy sterownika ani procesu fizycznego. Nie uruchomiono alarmów Node-RED.
+
+**Zabezpieczenie i wynik ponownej próby:** mTLS wymagało tożsamości certyfikatem klienta, a ACL ograniczyło publikację do CN `gw-hvk-01` we własnej gałęzi tematu. Próba `test-injector-01` została odrzucona, `seq=3` nie pojawiło się u monitora, a prawidłowa brama wznowiła publikowanie.
+
+**Działania naprawcze:** wymagać mTLS, stosować indywidualny certyfikat dla każdego klienta, wiązać ACL z tożsamością i tematami, wyłączyć anonimowy listener, logować decyzje autoryzacyjne i monitorować brak lub cofnięcie `seq`. Dodatkowo utrzymać segmentację OT i chronić analogowy tor czujnika oraz sterownik. Samo TLS nie chroni przed użyciem skradzionego klucza prawidłowej bramy; jego unieważnianie nie było testowane.
+
+## 8. Próbki logów i dowody
+
+### Odrzucenie publikacji przez ACL
 
 ```text
-{"ts":"2026-11-18T14:16:10.9323239Z",
- "v":15,"u":"Pa","q":"good","seq":1}
+tag: AUTHZ, clientid: test-injector-01,
+msg: authorization_permission_denied,
+username: test-injector-01,
+topic: smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,
+action: PUBLISH(Q1,R0)
 ```
 
-Odbiornik zapisał kolejność wartości 15 → 2 → 15 → 2 → 15 Pa. Trzecia wiadomość pochodziła od klienta testowego. Anomalia obejmowała także powrót seq z 2 do 1 w tym samym temacie. Prosty odbiornik przyjmował te dane bez walidacji ciągłości licznika.
+Klient otrzymał `PUBACK (Mid: 1, RC:135)`. W `odbiornik-post.log` po `seq=2` występuje `seq=4`; nie ma `seq=3`.
 
-## Dowody sieciowe i zakres potwierdzonego efektu
-
-| Pakiet | Zdarzenie w pliku test-HVK01.pcapng |
-| --- | --- |
-| 1708 | CONNECT klienta test-injector-01, strumień TCP 9, port źródłowy 60094. |
-| 1714 | PUBLISH od klienta testowego do brokera, fałszywe v=15 i seq=1. |
-| 1716 | Przekazanie tego samego pomiaru przez broker do odbiornika na porcie 50320, strumień TCP 3. |
-| 1718 | PUBACK brokera dla klienta publikującego. |
-| 1724 | PUBACK od odbiornika monitor-01. |
-| 2503 i 2505 | Publikacja i przekazanie końcowego pomiaru +15 Pa ze źródła gw-hvk-01, seq=4. |
-
-Odczyt PCAPNG potwierdza wszystkie pięć publikacji i ich przekazanie do odbiornika. Przy analizie liczby pomiarów należy uwzględnić dwie transmisje każdej wiadomości — klient do brokera oraz broker do monitora. Treść JSON i temat są dostępne jawnie w ruchu portu 1883.
-
-## Zaobserwowany skutek i zakończenie
-
-Potwierdzono naruszenie integralności strumienia telemetrii — fałszywa wartość trafiła do odbiornika jako wiadomość z tego samego tematu co prawidłowe odczyty. Powrót do zadanych +15 Pa potwierdzają odbiornik.log, przebieg.log, pakiety 2503 i 2505 oraz zrzut 05. Dane dotyczą symulacji. Wpływ na proces fizyczny i stan alarmów nie był mierzony.
-
-## Zebrane materiały
-
-| Plik lub grupa | Znaczenie dowodowe |
-| --- | --- |
-| mosquitto.conf | Parametry podatnego brokera i lokalnego listenera. |
-| przebieg.log | Pięć operacji z czasem UTC, klientem, wartością, seq i kodem 0. |
-| odbiornik.log | Wszystkie pięć wiadomości odebranych przez monitor-01. |
-| broker.log | Tożsamości zadeklarowane przez klientów oraz obsługa publikacji. Zapis kończy się na czwartej publikacji. |
-| test-HVK01.pcapng | Pełny zapis pięciu publikacji, ich przekazania i potwierdzeń. |
-| Zrzuty 01–05 | Wizualne potwierdzenie wariantu przed zabezpieczeniami. |
-| test-HVK01/post-mtls-acl/ | Konfiguracje, logi, pcapng i zrzuty powtórzenia po mTLS i ACL. |
-| odbiornik-proba-wstepna.log i pomiar.json | Materiały pomocnicze z uruchamiania środowiska, poprzedzające właściwą próbę. |
-
-Wariant podatny i powtórzenie po zabezpieczeniu są udokumentowane oddzielnie. W powtórzeniu broker zalogował TLSv1.3 oraz Denied PUBLISH dla test-injector-01; odbiornik nie zapisał seq=3. Test potwierdza ACL dla klienta z poprawnym certyfikatem, ale bez prawa zapisu. Nie wykonano osobnej próby połączenia bez certyfikatu ani próby ze skradzionym kluczem tożsamości bramy.
-
-## Dokumentacja ekranowa pracy normalnej i odchylenia
-
-![Dowód z testu](../test-HVK01/01-normalna-praca.png)
-
-Rysunek 1. Stan normalny — źródło gw-hvk-01 publikuje +15 Pa, seq=1. Odbiornik zapisuje wiadomość z czasem 14:14:30 UTC.
-
-![Dowód z testu](../test-HVK01/02-spadek-cisnienia.png)
-
-Rysunek 2. Symulowany spadek — odebrano +2 Pa, seq=2, o 14:15:24 UTC.
-
-## Dokumentacja ekranowa incydentu
-
-![Dowód z testu](../test-HVK01/03-falszywy-pomiar.png)
-
-Rysunek 3. Fałszywa publikacja — test-injector-01 wysyła +15 Pa na temat bramy, a odbiornik zapisuje wiadomość o 14:16:10 UTC.
-
-![Dowód z testu](../test-HVK01/04-potwierdzenie-spadku.png)
-
-Rysunek 4. Prawidłowe źródło ponownie publikuje +2 Pa, seq=3. Fałszywa wartość występuje pomiędzy dwoma odczytami spadku.
-
-## Dokumentacja przywrócenia i źródła
-
-![Dowód z testu](../test-HVK01/05-przywrocenie.png)
-
-Rysunek 5. Przywrócenie wartości nominalnej +15 Pa, seq=4, o 14:17:58 UTC.
-
-## Materiały źródłowe
-
-Dokumentacja Smart-Med — docs/00-scenariusz-i-zalozenia.md, docs/01-inwentaryzacja-aktywow.md, docs/02-przeplywy-danych-dfd.md, docs/04-strefy-i-kanaly.md, docs/05-analiza-ryzyka-i-sl-t.md, docs/06-schemat-sieci.md i docs/07-decyzje-projektowe.md. Materiał empiryczny — folder test-HVK01, próba z 18.11.2026 r.
-
-MITRE ATT&CK for ICS — oficjalne opisy technik, dostęp 18.11.2026 r.
-
-[1] T1692.002 — https://attack.mitre.org/techniques/T1692/002/
-
-[2] T0836 — https://attack.mitre.org/techniques/T0836/
-
-[3] T1692.001 — https://attack.mitre.org/techniques/T1692/001/
-
-[4] T0872 — https://attack.mitre.org/techniques/T0872/
-
-[5] T0842 — https://attack.mitre.org/techniques/T0842/
-
-[6] T1691.002 — https://attack.mitre.org/techniques/T1691/002/
-
-[7] T0814 — https://attack.mitre.org/techniques/T0814/
-
-[8] T0859 — https://attack.mitre.org/techniques/T0859/
-
-[9] T0890 — https://attack.mitre.org/techniques/T0890/
-
-Suma SHA-256 zapisu test-HVK01.pcapng
+### Odrzucenie klienta bez certyfikatu
 
 ```text
-d4dbc63daeefc1bf46f04fd65585a9f65ececdbcae3fd1eb6004c4859dd86b15
+TLS server: In state wait_cert ...
+SERVER ALERT: Fatal - Certificate required, certificate_required
 ```
 
-## Dokumentacja Wireshark połączenie i fałszywy pomiar
+Klient zobaczył `tlsv13 alert certificate required`. Nie doszło do `CONNACK` ani publikacji MQTT.
 
-![Dowód z testu](../test-HVK01/06-wireshark-connect.png)
+### Dowody z Wiresharka
 
-Rysunek 6. Wireshark — pakiet 1708 CONNECT. Pole Client ID zawiera test-injector-01. Połączenie prowadzi z portu 60094 do brokera na porcie 1883.
+**Wariant otwarty — jawny MQTT na porcie 1883:**
 
-![Dowód z testu](../test-HVK01/07-wireshark-publish.png)
+![Wireshark: fałszywa wiadomość MQTT w wariancie otwartym](../test-HVK01/07-wireshark-publish.png)
 
-Rysunek 7. Wireshark — pakiet 1714 PUBLISH. Widoczne są temat smartmed/hvk/or3/gw-hvk-01/tele/dp_pa i jawna treść JSON w panelu bajtów: v=15, u=Pa, q=good, seq=1. Jest to fałszywy pomiar wysłany przez klienta testowego.
+Rysunek 1. Przechwycenie pokazuje temat oraz treść fałszywej wiadomości `PUBLISH` w postaci jawnej.
 
-## Dokumentacja Wireshark przekazanie pomiaru odbiornikowi
+**Powtórzenie zabezpieczone — TLS na porcie 8883:**
 
-![Dowód z testu](../test-HVK01/08-wireshark-forward.png)
+![Wireshark: TLS 1.3 na porcie 8883 w powtórzeniu EMQX](../test-HVK01/post-mtls-acl-emqx/wireshark-post-tls.png)
 
-Rysunek 8. Wireshark — pakiet 1716 PUBLISH. Broker przekazuje tę samą treść z portu 1883 do odbiornika na porcie 50320. Lista pakietów zawiera także PUBACK 1718 i 1724, potwierdzające obsługę publikacji po obu stronach brokera.
+Rysunek 2. Widoczne są Client Hello, TLS 1.3 i rekordy `Application Data`; treść MQTT jest zaszyfrowana. Adresy `172.18.0.x` należą do mostu Docker, nie do sieci szpitala.
 
-Źródło rysunków 6–8: zapis test-HVK01.pcapng otwarty w Wiresharku. Zrzuty wykonano podczas analizy zapisanego ruchu; kadry obejmują listę pakietów, szczegóły protokołu i bajty wiadomości. Numery pakietów odpowiadają tabeli dowodów sieciowych w sprawozdaniu.
+**Świeża powtórka otwarta — MQTT bez TLS na porcie 1883:**
 
+![Wireshark: jawny MQTT w powtórce otwartej z 28 listopada](../test-HVK01/powtorka-otwarta/evidence/wireshark-open.jpg)
 
-## 4.6 Ścieżka ataku
+Rysunek 3. Ramka 49 pokazuje publikację `test-injector-01`; filtr `mqtt.msgtype == 3` pozwala odczytać temat i JSON, w tym `seq=1` oraz `v=15`. PCAP powstał w prywatnej sieci kontenerów Compose.
 
-Diagram zestawia wariant podatny i powtórzenie po zabezpieczeniu. W laboratorium ruch odbywał się przez loopback; role nie oznaczają oddzielnych komputerów.
+### Pliki źródłowe testu zabezpieczonego
 
-![Ścieżka ataku i punkt egzekwowania mTLS oraz ACL](../diagramy/sciezka-ataku-hvk-01.png)
+Wyniki z 28.11.2026 znajdują się w `test-HVK01/post-mtls-acl-emqx/`:
 
-Rysunek 9. W wariancie podatnym fałszywa telemetria dochodzi do odbiornika. Po zabezpieczeniu poprawny certyfikat uwierzytelnia klienta, a ACL odrzuca publikację klienta testowego.
+- `przebieg-post.log` — czas, klient, kod procesu i payload;
+- `broker-post.log` — dozwolone i odrzucone operacje ACL oraz alert TLS;
+- `odbiornik-post.log` — odebrane wiadomości (`seq=1`, `seq=2`, `seq=4`);
+- `pub-seq1.log`–`pub-seq4.log`, `pub-nocert.log` — odpowiedzi klienta MQTT/TLS;
+- `test-post.pcap` — zapis ruchu na porcie 8883;
+- `wireshark-post-tls.png` — zrzut analizy w Wiresharku.
 
-## 4.7 Powtórzenie po wdrożeniu mTLS i ACL
+Materiały wariantu otwartego z 18.11.2026 znajdują się w `test-HVK01/`: `przebieg.log`, `odbiornik.log`, `broker.log`, `mosquitto.conf`, zapis PCAPNG oraz zrzuty 01–08.
 
-Powtórzenie wykonano 22.11.2026 r. na jednym laptopie z Windows PowerShell 5.1 i Mosquitto 2.1.2. Broker nasłuchiwał wyłącznie na `127.0.0.1:8883`, wymagał certyfikatu klienta, używał CN certyfikatu jako nazwy użytkownika i wyłączał dostęp anonimowy. ACL zezwalał `gw-hvk-01` na publikację na własnej gałęzi tematu, `monitor-01` na odczyt, a `test-injector-01` nie miał prawa publikacji.
+Materiały świeżej powtórki otwartej z 28.11.2026 znajdują się w `test-HVK01/powtorka-otwarta/`: `docker-compose.yml`, `mosquitto.conf`, `run-open-test.ps1`, `README.md` oraz `evidence/` z `przebieg.log`, `broker.log`, `odbiornik.log`, logami klientów, `test-open.pcap` i `wireshark-open.jpg`. Własna sieć Compose nie publikuje portów na hoście; skrypt po teście usuwa tymczasowe kontenery i sieć.
 
-| Czas UTC | Klient | Wartość | seq | Wynik |
-| --- | --- | --- | --- | --- |
-| 12:18:13.438 | gw-hvk-01 | +15 Pa | 1 | odebrano; przed rozpoczęciem przechwytywania pcap |
-| 12:21:58.073 | gw-hvk-01 | +2 Pa | 2 | broker przyjął; monitor odebrał |
-| 12:27:21.492 | test-injector-01 | +15 Pa | 3 | TLS zestawiono, broker zalogował `Denied PUBLISH`; monitor nie odebrał |
-| 12:33:26.183 | gw-hvk-01 | +15 Pa | 4 | broker przyjął; monitor odebrał |
+## 9. Ograniczenia i wnioski końcowe
 
-W `przebieg-post.log` przy próbie ataku widnieje `kod_pub=0`. Ten kod oznacza zakończenie procesu `mosquitto_pub`, nie potwierdza przyjęcia wiadomości przez brokera. Rozstrzygające są wpis `Denied PUBLISH from test-injector-01` w `broker-post.log` oraz brak `seq=3` w `odbiornik-post.log`. Broker zapisał także negatywny wynik publikacji (`rc135`).
+Eksperyment potwierdził dwukrotnie, że otwarty broker MQTT bez ACL przyjął fałszywy raport, a EMQX z mTLS i ACL odrzucił publikację klienta testowego oraz klienta bez certyfikatu. Świeża próba bez zabezpieczeń działała w izolowanej sieci kontenerów bez portu opublikowanego na hoście. Wyniki potwierdzają ochronę tego konkretnego przepływu MQTT w laboratorium. Nie są dowodem bezpieczeństwa całej infrastruktury ani rzeczywistego systemu szpitalnego.
 
-Broker zalogował połączenia klientów przez TLSv1.3. `test-post.pcapng` zawiera 3722 pakiety łącznie; filtr `tcp.port == 8883` pokazuje 141 pakietów. Przechwytywanie rozpoczęto po publikacji `seq=1`, więc plik obejmuje `seq=2`, próbę `seq=3` i przywrócenie `seq=4`, ale nie początkowy pomiar. Oba końce mają adres `127.0.0.1`, ponieważ eksperyment odbył się na jednym komputerze.
+Nie testowano skopiowanego klucza `gw-hvk-01`, unieważniania certyfikatów, Node-RED, alarmowania, sterownika HVAC, czujników ani wpływu na wentylację. Wartości były symulowane, a adresy kontenerów nie odwzorowywały VLAN-ów szpitala. Logi i PCAP opisują incydent laboratoryjny; nie stanowią danych do uczenia modelu Edge AI bez osobnego przygotowania i etykietowania.
 
-![Log brokera z odmową publikacji](../test-HVK01/post-mtls-acl/broker-post-denied.png)
+## Źródła
 
-Rysunek 10. Broker zestawił TLSv1.3 z `test-injector-01`, po czym odmówił publikacji na temat bramy.
-
-![Odbiornik po próbie ataku](../test-HVK01/post-mtls-acl/odbiornik-post-denied.png)
-
-Rysunek 11. Odbiornik zachował legalne `seq=1` i `seq=2`; nie otrzymał fałszywego `seq=3`.
-
-![Powrót legalnego pomiaru](../test-HVK01/post-mtls-acl/odbiornik-post-recovery.png)
-
-Rysunek 12. Po odmowie ataku legalna brama opublikowała `seq=4`, który monitor odebrał.
-
-![Przechwycony ruch TLS](../test-HVK01/post-mtls-acl/wireshark-post-tls.png)
-
-Rysunek 13. Wireshark z filtrem `tcp.port == 8883` pokazuje TLSv1.3 i `Application Data`. Pcap używa loopback, więc oba końce mają `127.0.0.1`.
-
-### Granice wniosku
-
-Test potwierdza egzekwowanie ACL dla klienta z certyfikatem podpisanym przez laboratoryjne CA, ale bez prawa zapisu na temat bramy. Nie jest to test odrzucenia klienta bez certyfikatu ani test skopiowanego klucza `gw-hvk-01`. `test-injector-01` miał własny CN, więc ACL rozpoznał go jako inną tożsamość. Pomiary były symulowanymi komunikatami MQTT; nie mierzono reakcji fizycznej wentylacji, Node-RED ani alarmów.
-
-Pcap i cztery zdarzenia są dowodami etapu 4, a nie zbiorem do trenowania detektora. Etap 5 wymaga odrębnego pomiaru co kilka sekund przez 30–60 minut, z oznaczonymi przedziałami normalnej pracy i kontrolowanego ataku.
+- Dokumentacja projektu Smart-Med: `docs/00-scenariusz-i-zalozenia.md`, `docs/01-inwentaryzacja-aktywow.md`, `docs/02-przeplywy-danych-dfd.md`, `docs/04-strefy-i-kanaly.md`, `docs/05-analiza-ryzyka-i-sl-t.md`, `docs/06-schemat-sieci.md`, `docs/07-decyzje-projektowe.md`.
+- MITRE ATT&CK for ICS: [T1692.002](https://attack.mitre.org/techniques/T1692/002/), [T0836](https://attack.mitre.org/techniques/T0836/), [T1692.001](https://attack.mitre.org/techniques/T1692/001/), [T0872](https://attack.mitre.org/techniques/T0872/), [T0842](https://attack.mitre.org/techniques/T0842/), [T1691.002](https://attack.mitre.org/techniques/T1691/002/), [T0814](https://attack.mitre.org/techniques/T0814/), [T0859](https://attack.mitre.org/techniques/T0859/), [T0890](https://attack.mitre.org/techniques/T0890/).

@@ -18,6 +18,10 @@
 #          CLIENTS="gw-hvo-01 nowe-urzadzenie" ./scripts/generate-certs.sh
 set -euo pipefail
 
+# Git Bash rewrites OpenSSL's -subj value (for example /C=PL/...) as a Windows
+# path. Keep the slash-prefixed certificate subject unchanged on MSYS2.
+export MSYS_NO_PATHCONV=1
+
 CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
 DAYS_ROOT=7300
 DAYS_ISSUING=3650

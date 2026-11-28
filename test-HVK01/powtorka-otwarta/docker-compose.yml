@@ -1,0 +1,31 @@
+name: hvk01-open-retest
+
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    networks: [lab]
+
+  lab:
+    image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["sleep infinity"]
+    volumes:
+      - ./evidence:/evidence
+    depends_on: [broker]
+    networks: [lab]
+
+  sniffer:
+    image: iot-etap3-sniffer
+    network_mode: "service:broker"
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes:
+      - ./evidence:/evidence
+    depends_on: [broker]
+
+networks:
+  lab:
+    name: hvk01-open-retest-net
+    driver: bridge

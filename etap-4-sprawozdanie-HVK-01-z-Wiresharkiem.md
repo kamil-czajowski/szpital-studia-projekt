@@ -1,3 +1,3 @@
 # Etap 4 — sprawozdanie
 
-Pełna, aktualna wersja raportu w Markdown znajduje się w katalogu `sprawozdania`: [Etap 4 — modelowanie zagrożeń i incydent](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md).
+Pełna, aktualna wersja raportu jest dostępna w formatach [Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) i [DOCX](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.docx). Kopia DOCX w katalogu głównym repozytorium ma tę samą treść.

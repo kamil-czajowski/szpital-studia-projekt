@@ -1,0 +1,65 @@
+2026-11-28T16:23:37.587270863Z 1795883017: Info: running mosquitto as user: mosquitto.
+2026-11-28T16:23:37.587758263Z 1795883017: mosquitto version 2.1.4 starting
+2026-11-28T16:23:37.587769463Z 1795883017: Config loaded from /mosquitto/config/mosquitto.conf.
+2026-11-28T16:23:37.587773063Z 1795883017: Bridge support available.
+2026-11-28T16:23:37.587776263Z 1795883017: Persistence support available.
+2026-11-28T16:23:37.587779663Z 1795883017: TLS support available.
+2026-11-28T16:23:37.587783063Z 1795883017: TLS-PSK support available.
+2026-11-28T16:23:37.587786763Z 1795883017: Websockets support available.
+2026-11-28T16:23:37.589085463Z 1795883017: Opening ipv4 listen socket on port 1883.
+2026-11-28T16:23:37.589489863Z 1795883017: mosquitto version 2.1.4 running
+2026-11-28T16:23:41.052289510Z 1795883021: New connection from 172.19.0.3:59888 on port 1883.
+2026-11-28T16:23:41.054215910Z 1795883021: New client connected from 172.19.0.3:59888 as monitor-01 (p5, c1, k60).
+2026-11-28T16:23:41.054233810Z 1795883021: No will message specified.
+2026-11-28T16:23:41.054238210Z 1795883021: Sending CONNACK to monitor-01 (0, 0)
+2026-11-28T16:23:41.054778910Z 1795883021: Received SUBSCRIBE from monitor-01
+2026-11-28T16:23:41.054793310Z 1795883021: 	smartmed/hvk/or3/+/tele/# (QoS 1)
+2026-11-28T16:23:41.054797910Z 1795883021: monitor-01 1 smartmed/hvk/or3/+/tele/#
+2026-11-28T16:23:41.054802210Z 1795883021: Sending SUBACK to monitor-01
+2026-11-28T16:23:43.558124060Z 1795883023: New connection from 172.19.0.3:59890 on port 1883.
+2026-11-28T16:23:43.559093461Z 1795883023: New client connected from 172.19.0.3:59890 as gw-hvk-01 (p5, c1, k60).
+2026-11-28T16:23:43.559114261Z 1795883023: No will message specified.
+2026-11-28T16:23:43.559121561Z 1795883023: Sending CONNACK to gw-hvk-01 (0, 0)
+2026-11-28T16:23:43.559830961Z 1795883023: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:43.559843861Z 1795883023: Sending PUBLISH to monitor-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:43.560278661Z 1795883023: Sending PUBACK to gw-hvk-01 (m1, rc0)
+2026-11-28T16:23:43.560289961Z 1795883023: Received PUBACK from monitor-01 (Mid: 1, RC:0)
+2026-11-28T16:23:43.560670761Z 1795883023: Client gw-hvk-01 [172.19.0.3:59890] disconnected: connection closed by client.
+2026-11-28T16:23:46.010542289Z 1795883026: New connection from 172.19.0.3:59894 on port 1883.
+2026-11-28T16:23:46.011452190Z 1795883026: New client connected from 172.19.0.3:59894 as gw-hvk-01 (p5, c1, k60).
+2026-11-28T16:23:46.011469090Z 1795883026: No will message specified.
+2026-11-28T16:23:46.011473590Z 1795883026: Sending CONNACK to gw-hvk-01 (0, 0)
+2026-11-28T16:23:46.012054191Z 1795883026: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (67 bytes))
+2026-11-28T16:23:46.012064891Z 1795883026: Sending PUBLISH to monitor-01 (d0, q1, r0, m2, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (67 bytes))
+2026-11-28T16:23:46.012368191Z 1795883026: Sending PUBACK to gw-hvk-01 (m1, rc0)
+2026-11-28T16:23:46.012378191Z 1795883026: Received PUBACK from monitor-01 (Mid: 2, RC:0)
+2026-11-28T16:23:46.013004691Z 1795883026: Client gw-hvk-01 [172.19.0.3:59894] disconnected: connection closed by client.
+2026-11-28T16:23:48.398515085Z 1795883028: New connection from 172.19.0.3:59898 on port 1883.
+2026-11-28T16:23:48.399291586Z 1795883028: New client connected from 172.19.0.3:59898 as test-injector-01 (p5, c1, k60).
+2026-11-28T16:23:48.399307786Z 1795883028: No will message specified.
+2026-11-28T16:23:48.399311886Z 1795883028: Sending CONNACK to test-injector-01 (0, 0)
+2026-11-28T16:23:48.399884586Z 1795883028: Received PUBLISH from test-injector-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:48.399896886Z 1795883028: Sending PUBLISH to monitor-01 (d0, q1, r0, m3, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:48.399901086Z 1795883028: Sending PUBACK to test-injector-01 (m1, rc0)
+2026-11-28T16:23:48.400091586Z 1795883028: Received PUBACK from monitor-01 (Mid: 3, RC:0)
+2026-11-28T16:23:48.400677087Z 1795883028: Client test-injector-01 [172.19.0.3:59898] disconnected: connection closed by client.
+2026-11-28T16:23:50.954362221Z 1795883030: New connection from 172.19.0.3:54994 on port 1883.
+2026-11-28T16:23:50.955243621Z 1795883030: New client connected from 172.19.0.3:54994 as gw-hvk-01 (p5, c1, k60).
+2026-11-28T16:23:50.955265121Z 1795883030: No will message specified.
+2026-11-28T16:23:50.955269821Z 1795883030: Sending CONNACK to gw-hvk-01 (0, 0)
+2026-11-28T16:23:50.955687222Z 1795883030: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (67 bytes))
+2026-11-28T16:23:50.955698422Z 1795883030: Sending PUBLISH to monitor-01 (d0, q1, r0, m4, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (67 bytes))
+2026-11-28T16:23:50.955848622Z 1795883030: Sending PUBACK to gw-hvk-01 (m1, rc0)
+2026-11-28T16:23:50.955858822Z 1795883030: Received PUBACK from monitor-01 (Mid: 4, RC:0)
+2026-11-28T16:23:50.956302622Z 1795883030: Client gw-hvk-01 [172.19.0.3:54994] disconnected: connection closed by client.
+2026-11-28T16:23:53.459161964Z 1795883033: New connection from 172.19.0.3:55010 on port 1883.
+2026-11-28T16:23:53.460513066Z 1795883033: New client connected from 172.19.0.3:55010 as gw-hvk-01 (p5, c1, k60).
+2026-11-28T16:23:53.460531266Z 1795883033: No will message specified.
+2026-11-28T16:23:53.460536766Z 1795883033: Sending CONNACK to gw-hvk-01 (0, 0)
+2026-11-28T16:23:53.460953367Z 1795883033: Received PUBLISH from gw-hvk-01 (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:53.460965867Z 1795883033: Sending PUBLISH to monitor-01 (d0, q1, r0, m5, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+2026-11-28T16:23:53.461238667Z 1795883033: Sending PUBACK to gw-hvk-01 (m1, rc0)
+2026-11-28T16:23:53.461249967Z 1795883033: Received PUBACK from monitor-01 (Mid: 5, RC:0)
+2026-11-28T16:23:53.461666068Z 1795883033: Client gw-hvk-01 [172.19.0.3:55010] disconnected: connection closed by client.
+2026-11-28T16:23:57.192490565Z 1795883037: Received DISCONNECT from monitor-01
+2026-11-28T16:23:57.192537265Z 1795883037: Client monitor-01 [172.19.0.3:59888] disconnected.
