@@ -5,6 +5,8 @@
 | **Data wykonania** | 23.11.2026 (rozdziały 1–4); aktualizacja konfiguracji 28.11.2026 (rozdział 4a) |
 | **Repozytorium** | <https://gitea.rvbvkrol.uk/matik/studia-iot-pkt3> |
 
+> **Uwaga (28.11.2026):** rozdziały 2–4 opisują pomiar z 23.11.2026 na wcześniejszej wersji laboratorium (czujnik ciśnienia `czujnik_cisnienia`, tematy `zaklad/hala1/...`, logowanie hasłem). Laboratorium przeszło na scenariusz szpitalny i konfigurację docelową – zob. rozdział 4a. Rozdziały 2–4 i rysunki 1–9 są do przepisania po wykonaniu nowych zrzutów według `INSTRUKCJA.md`.
+
 ## 1. Cel ćwiczenia
 
 Celem było zabezpieczenie komunikacji MQTT między urządzeniem polowym a brokerem przez:
@@ -313,7 +315,11 @@ Rozdziały 1–4 opisują pomiar z 23.11.2026 (TLS jednostronny, logowanie hasł
 | Uwierzytelnienie na 8883 | login i hasło, `verify = verify_none` | **mTLS**: `verify = verify_peer`, `fail_if_no_peer_cert = true`; certyfikat zastępuje hasło (`enable_authn = false`) |
 | Tożsamość klienta | login z pakietu CONNECT | **CN certyfikatu** (`mqtt.peer_cert_as_username = cn`); login z CONNECT jest ignorowany |
 | PKI | jedno CA, tylko certyfikat serwera | **Root CA (offline) → Issuing CA** → certyfikaty brokera i każdego klienta (`extendedKeyUsage = clientAuth`) |
-| ACL | `czujnik_cisnienia`, `scada_panel` | jak wcześniej + tożsamości testu HVK-01 z etapu 4 (`gw-hvk-01`, `monitor-01`, `test-injector-01`) |
+| Urządzenie | czujnik ciśnienia PT-101 (`czujnik_cisnienia`), 1 parametr [bar] | brama GW-HVK sali operacyjnej OR1 (`gw-hvk-01`), 4 parametry: Δp sala–korytarz [Pa], temperatura [°C], wilgotność [%], przepływ nawiewu [m³/h] |
+| SCADA | `scada_panel` | Node-RED `nodered-01` (OT-02) |
+| Tematy | `zaklad/hala1/cisnienie/{telemetria,status,komendy}` | drzewo z docs/02 § 5: `smartmed/hvk/or1/gw-hvk-01/{tele/<metryka>, evt/alarm, state, cmd/{mode,config}, ack/<polecenie>}` |
+| ACL | `czujnik_cisnienia`, `scada_panel` | wg macierzy docs/02 § 6: brama pisze tylko we własnej gałęzi i czyta swoje `cmd`; `nodered-01` czyta `smartmed/#` i pisze tylko `cmd`; tożsamości testu HVK-01 z etapu 4 (`monitor-01`, `test-injector-01`) |
+| Polecenia | `set_interval`, `set_setpoint` bez kontroli treści | `cmd/mode` wymaga dwóch zatwierdzających i rosnącego `seq` (ADR-06), wynik na `ack/mode` |
 
 Wyniki sprawdzenia nowej konfiguracji (28.11.2026, Docker Desktop):
 
@@ -321,8 +327,11 @@ Wyniki sprawdzenia nowej konfiguracji (28.11.2026, Docker Desktop):
 |---|---|
 | `emqx ctl listeners` | `ssl:default` (8883) `running: true`, `tcp:default` (1883) `running: false` |
 | Klient bez certyfikatu (`scripts/scada.sh nocert`) | TLS 1.3: alert `certificate_required`, w logu brokera `generated SERVER ALERT: Fatal - Certificate required`; TLS 1.2 (panel): `SSLV3_ALERT_HANDSHAKE_FAILURE` |
-| Certyfikat `czujnik_cisnienia`, w CONNECT login `scada_panel` | broker przypisał `username: czujnik_cisnienia`; publikacja komendy odrzucona (`PUBACK 0x87`, `authorization_permission_denied`) – nie da się podszyć loginem |
-| `scada_panel` publikuje fałszywy pomiar (`scripts/scada.sh deny`) | `PUBACK RC:135` (Not authorized) |
+| Certyfikat bramy, w CONNECT login SCADA | broker przypisał `username` z CN certyfikatu; publikacja polecenia odrzucona (`PUBACK 0x87`, `authorization_permission_denied`) – nie da się podszyć loginem |
+| `nodered-01` publikuje fałszywy pomiar Δp (`scripts/scada.sh deny`) | `PUBACK RC:135` (Not authorized) |
+| `gw-hvk-01` publikuje polecenie `cmd/mode` albo „pomiar” ciśnienia O₂ `smartmed/gaz/...` (panel, sekcja 3) | `PUBACK 0x87` – brama nie wydaje poleceń i nie pisze poza własną gałęzią |
+| `nodered-01` zmienia tryb sali z 2 zatwierdzeniami / z 1 zatwierdzeniem (`scada.sh mode` / `mode1`) | `ack/mode` `accepted` (Δp przechodzi na −15 Pa) / `rejected`, `dual_approval_required` |
+| Zakłócenie „otwarte drzwi” w panelu | Δp spada do ~1 Pa, brama publikuje `evt/alarm` `ALARM_LOW`, po zamknięciu – `OK` |
 | 1883 przy `MQTT_PLAIN_ENABLE=true` | poprawne hasło – CONNACK 0; błędne hasło – CONNACK 134 (Bad user name or password) |
 | Test HVK-01 z etapu 4 (`scripts/hvk01-post.sh`) | `monitor-01` odebrał seq 1, 2, 4; atak `test-injector-01` (seq 3) odrzucony przez ACL; klient bez certyfikatu odrzucony w uścisku dłoni – szczegóły w [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md) |
 
@@ -339,8 +348,8 @@ Do uzupełnienia: zrzuty ekranu Wiresharka dla mTLS (TLS 1.2: *Certificate Reque
 | `.env.example` | wzór pliku z hasłami (właściwy `.env` nie jest wersjonowany) |
 | `scripts/generate-certs.sh` | PKI: Root CA, Issuing CA, certyfikat serwera i certyfikaty klientów |
 | `scripts/wireshark-live.sh`, `scripts/capture-to-file.sh` | przechwytywanie ruchu MQTT |
-| `scripts/scada.sh` | klient `scada_panel` przez mTLS (subskrypcja, komendy, test odmowy ACL i braku certyfikatu) |
+| `scripts/scada.sh` | klient SCADA `nodered-01` przez mTLS (subskrypcja, zmiana trybu sali, konfiguracja, test odmowy ACL i braku certyfikatu) |
 | `scripts/hvk01-post.sh` | powtórzenie testu HVK-01 z etapu 4 (wariant „po”) na brokerze EMQX |
-| `simulator/` | symulator czujnika ciśnienia z panelem WWW |
+| `simulator/` | symulator bramy GW-HVK sali operacyjnej OR1 (4 parametry) z panelem WWW |
 | `INSTRUKCJA.md` | instrukcja uruchomienia i wykonania ćwiczenia |
 | `screeny/` | zrzuty ekranu wykorzystane w sprawozdaniu |

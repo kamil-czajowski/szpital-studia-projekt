@@ -1,9 +1,13 @@
-"""Symulator czujnika ciśnienia MQTT z panelem WWW (FastAPI)."""
+"""Symulator bramy GW-HVK sali operacyjnej (4 parametry) z panelem WWW (FastAPI).
+
+Tematy wg docs/02 § 5:  smartmed/hvk/<sala>/<id>/{tele/<metryka>, state, evt/alarm, cmd/#, ack/<polecenie>}
+"""
 import json
 import os
 import socket
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -12,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.mqtt_manager import EventLog, MqttManager, available_client_certs
-from app.sensor import PressureSensor
+from app.sensor import MODES, RoomDevice
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -20,6 +24,10 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 def env(name: str, default: str) -> str:
     return os.getenv(name, default)
 
+
+DEVICE_ID = env("DEVICE_ID", "gw-hvk-01")
+ROOM = env("ROOM", "or1")
+BASE = f"smartmed/hvk/{ROOM}/{DEVICE_ID}"
 
 DEFAULTS = {
     "host": env("MQTT_HOST", "emqx"),
@@ -29,45 +37,73 @@ DEFAULTS = {
     "tls_version": env("MQTT_TLS_VERSION", "1.2"),
     "verify": True,
     "ca_file": env("MQTT_CA_FILE", "/certs/ca.crt"),
-    "client_id": env("MQTT_CLIENT_ID", f"pt101-{socket.gethostname()[:6]}"),
-    "username": env("MQTT_USERNAME", "czujnik_cisnienia"),
-    "client_cert": env("MQTT_CLIENT_CERT", env("MQTT_USERNAME", "czujnik_cisnienia")),
+    "client_id": env("MQTT_CLIENT_ID", f"{DEVICE_ID}-{socket.gethostname()[:6]}"),
+    "username": env("MQTT_USERNAME", DEVICE_ID),
+    "client_cert": env("MQTT_CLIENT_CERT", DEVICE_ID),
     "password": env("MQTT_PASSWORD", ""),
+    "scada_user": env("SCADA_USERNAME", "nodered-01"),
     "scada_password": env("SCADA_PASSWORD", ""),
-    "sensor_id": env("SENSOR_ID", "PT-101"),
-    "telemetry_topic": env("TOPIC_TELEMETRY", "zaklad/hala1/cisnienie/telemetria"),
-    "status_topic": env("TOPIC_STATUS", "zaklad/hala1/cisnienie/status"),
-    "command_topic": env("TOPIC_COMMANDS", "zaklad/hala1/cisnienie/komendy"),
+    "device_id": DEVICE_ID,
+    "room": ROOM,
+    "telemetry_prefix": f"{BASE}/tele",
+    "status_topic": f"{BASE}/state",
+    "command_topic": f"{BASE}/cmd/#",
+    "event_topic": f"{BASE}/evt/alarm",
+    "ack_prefix": f"{BASE}/ack",
     "interval": float(env("PUBLISH_INTERVAL", "2")),
     "qos": int(env("PUBLISH_QOS", "1")),
+    "modes": {k: v["label"] for k, v in MODES.items()},
 }
 
 log = EventLog()
-sensor = PressureSensor(DEFAULTS["sensor_id"])
+device = RoomDevice(DEVICE_ID, ROOM)
 history: list[dict] = []
 history_lock = threading.Lock()
 
 
+def now_ts() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 class Publisher:
-    """Wątek cyklicznie wysyłający pomiary."""
+    """Wątek cyklicznie wysyłający pomiary: w każdym cyklu 4 publikacje (po jednej na metrykę)."""
 
     def __init__(self):
         self.running = False
         self.interval = DEFAULTS["interval"]
         self.qos = DEFAULTS["qos"]
-        self.topic = DEFAULTS["telemetry_topic"]
+        self.prefix = DEFAULTS["telemetry_prefix"]
         self._wake = threading.Event()
         self._last = time.monotonic()
         threading.Thread(target=self._loop, daemon=True, name="publisher").start()
 
     def publish_once(self) -> dict:
         now = time.monotonic()
-        reading = sensor.read(now - self._last)
+        reading = device.read(now - self._last)
         self._last = now
         with history_lock:
-            history.append({"t": time.time(), "p": reading["pressure"], "s": reading["status"]})
+            history.append({"t": time.time(), "seq": reading["seq"],
+                            "v": {k: x["payload"]["v"] for k, x in reading["metrics"].items()},
+                            "s": {k: x["status"] for k, x in reading["metrics"].items()}})
             del history[:-120]
-        return mqtt_mgr.publish(self.topic, reading, qos=self.qos, kind="telemetry")
+        result = {"ok": True}
+        for key, x in reading["metrics"].items():
+            res = mqtt_mgr.publish(f"{self.prefix}/{key}", x["payload"], qos=self.qos, kind="telemetry")
+            if not res["ok"]:
+                result = res
+                break
+            self._alarm_event(key, x)
+        return result
+
+    def _alarm_event(self, key: str, x: dict) -> None:
+        """Zdarzenie evt/alarm przy wejściu metryki w alarm i powrocie do normy."""
+        prev, cur = device.last_status[key], x["status"]
+        if prev == cur:
+            return
+        device.last_status[key] = cur
+        evt = {"ts": x["payload"]["ts"], "metric": key, "state": cur, "v": x["payload"]["v"],
+               "u": x["payload"]["u"], "seq": x["payload"]["seq"]}
+        mqtt_mgr.publish(DEFAULTS["event_topic"], evt, qos=1, kind="event")
 
     def _loop(self):
         while True:
@@ -83,38 +119,78 @@ class Publisher:
         self._wake.set()
 
 
+# ---------------------------------------------------------------- polecenia z SCADA (Node-RED)
+last_mode_seq = 0
+
+
+def ack(name: str, req, result: str, reason: str | None = None) -> None:
+    body = {"ts": now_ts(), "req": req, "result": result}
+    if reason:
+        body["reason"] = reason
+    mqtt_mgr.publish(f"{DEFAULTS['ack_prefix']}/{name}", body, qos=1, kind="ack")
+
+
 def handle_command(topic: str, text: str) -> None:
-    """Komendy od SCADA, np. {"cmd":"set_interval","value":1} lub {"cmd":"set_setpoint","value":5.5}."""
-    if topic != mqtt_mgr.settings.get("command_topic"):
+    """cmd/config: {"cmd":"set_interval","value":1} | {"cmd":"start"} | {"cmd":"stop"}
+    cmd/mode:   {"mode":"septic_negative","req":"CHG-0142","approved_by":["op.kowalski","kier.nowak"],"seq":312}
+                (ADR-06: dwie różne osoby zatwierdzające, rosnący seq = ochrona przed powtórzeniem)"""
+    base = DEFAULTS["command_topic"][:-1]          # ".../cmd/"
+    if not topic.startswith(base):
         return
+    name = topic[len(base):]
     try:
         cmd = json.loads(text)
-    except json.JSONDecodeError:
-        log.add("warn", "Komenda nie jest poprawnym JSON-em - zignorowano")
+        if not isinstance(cmd, dict):
+            raise ValueError
+    except ValueError:
+        log.add("warn", f"Polecenie na '{topic}' nie jest obiektem JSON - zignorowano")
         return
-    name, value = cmd.get("cmd"), cmd.get("value")
-    if name == "set_interval" and isinstance(value, (int, float)) and 0.2 <= value <= 3600:
-        publisher.interval = float(value)
-        publisher.poke()
-        log.add("ok", f"Komenda SCADA: zmieniono interwał na {value} s")
-    elif name == "set_setpoint" and isinstance(value, (int, float)) and 0 <= value <= 50:
-        sensor.setpoint = float(value)
-        log.add("ok", f"Komenda SCADA: wartość zadana = {value} bar")
-    elif name == "start":
-        publisher.running = True
-        publisher.poke()
-        log.add("ok", "Komenda SCADA: start pomiarów")
-    elif name == "stop":
-        publisher.running = False
-        log.add("ok", "Komenda SCADA: stop pomiarów")
-    else:
-        log.add("warn", f"Nieznana komenda: {text}")
+    req = cmd.get("req")
+
+    if name == "config":
+        c, value = cmd.get("cmd"), cmd.get("value")
+        if c == "set_interval" and isinstance(value, (int, float)) and 0.2 <= value <= 3600:
+            publisher.interval = float(value)
+            publisher.poke()
+            log.add("ok", f"Polecenie SCADA: interwał pomiarów = {value} s")
+        elif c == "start":
+            publisher.running = True
+            publisher.poke()
+            log.add("ok", "Polecenie SCADA: start pomiarów")
+        elif c == "stop":
+            publisher.running = False
+            log.add("ok", "Polecenie SCADA: stop pomiarów")
+        else:
+            log.add("warn", f"Odrzucono nieznane polecenie konfiguracji: {text}")
+            return ack("config", req, "rejected", "unknown_command")
+        return ack("config", req, "accepted")
+
+    if name == "mode":
+        global last_mode_seq
+        mode, seq, approvers = cmd.get("mode"), cmd.get("seq"), cmd.get("approved_by")
+        reason = None
+        if mode not in MODES:
+            reason = "unknown_mode"
+        elif not isinstance(approvers, list) or len({str(a) for a in approvers}) < 2:
+            reason = "dual_approval_required"
+        elif not isinstance(seq, int) or seq <= last_mode_seq:
+            reason = "replayed_or_missing_seq"
+        if reason:
+            log.add("error", f"Brama odrzuciła zmianę trybu sali: {reason}", text)
+            return ack("mode", req, "rejected", reason)
+        last_mode_seq = seq
+        device.set_mode(mode)
+        log.add("ok", f"Polecenie SCADA: tryb sali {ROOM.upper()} = {MODES[mode]['label']}",
+                f"zlecenie {req}, zatwierdzili: {', '.join(map(str, approvers))}")
+        return ack("mode", req, "accepted")
+
+    log.add("warn", f"Nieobsługiwany temat polecenia: {topic}")
 
 
 mqtt_mgr = MqttManager(log, on_message=handle_command)
 publisher = Publisher()
 
-app = FastAPI(title="Symulator czujnika ciśnienia MQTT")
+app = FastAPI(title="Symulator bramy GW-HVK sali operacyjnej")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -130,17 +206,19 @@ class ConnectReq(BaseModel):
     client_id: str = Field(min_length=1, max_length=64)
     username: str = ""
     password: str = ""
-    sensor_id: str = "PT-101"
     status_topic: str = ""
     command_topic: str = ""
 
 
 class SensorReq(BaseModel):
-    topic: str | None = None
+    prefix: str | None = None
     interval: float | None = Field(default=None, ge=0.2, le=3600)
     qos: int | None = Field(default=None, ge=0, le=2)
-    setpoint: float | None = Field(default=None, ge=0, le=50)
-    sensor_id: str | None = None
+    mode: str | None = None
+
+
+class DisturbReq(BaseModel):
+    kind: str = Field(pattern=r"^(door|fan|humid)$")
 
 
 class PublishReq(BaseModel):
@@ -176,11 +254,11 @@ def state(after: int = 0):
             "running": publisher.running,
             "interval": publisher.interval,
             "qos": publisher.qos,
-            "topic": publisher.topic,
-            "sensor_id": sensor.sensor_id,
-            "setpoint": sensor.setpoint,
-            "alarm_low": sensor.alarm_low,
-            "alarm_high": sensor.alarm_high,
+            "prefix": publisher.prefix,
+            "device_id": device.device_id,
+            "room": device.room,
+            "mode": device.mode,
+            "metrics": device.describe(),
             "last": hist[-1] if hist else None,
         },
         "history": hist,
@@ -191,7 +269,7 @@ def state(after: int = 0):
 @app.post("/api/connect")
 def connect(req: ConnectReq):
     publisher.running = False
-    sensor.sensor_id = req.sensor_id or sensor.sensor_id
+    device.last_status = {k: "OK" for k in device.metrics}
     res = mqtt_mgr.connect(req.model_dump())
     return JSONResponse(res, status_code=200 if res["ok"] else 400)
 
@@ -205,17 +283,18 @@ def disconnect():
 
 @app.post("/api/sensor/config")
 def sensor_config(req: SensorReq):
-    if req.topic is not None:
-        publisher.topic = req.topic.strip()
+    if req.prefix is not None:
+        publisher.prefix = req.prefix.strip().rstrip("/")
     if req.interval is not None:
         publisher.interval = req.interval
         publisher.poke()
     if req.qos is not None:
         publisher.qos = req.qos
-    if req.setpoint is not None:
-        sensor.setpoint = req.setpoint
-    if req.sensor_id:
-        sensor.sensor_id = req.sensor_id
+    if req.mode is not None and req.mode != device.mode:
+        if req.mode not in MODES:
+            return JSONResponse({"ok": False, "error": "Nieznany tryb sali"}, status_code=400)
+        device.set_mode(req.mode)
+        log.add("info", f"Lokalna zmiana trybu sali (panel sali): {MODES[req.mode]['label']}")
     return {"ok": True}
 
 
@@ -225,7 +304,7 @@ def sensor_start():
         return JSONResponse({"ok": False, "error": "Najpierw połącz się z brokerem"}, status_code=400)
     publisher.running = True
     publisher.poke()
-    log.add("info", f"Start cyklicznego wysyłania co {publisher.interval:g} s na '{publisher.topic}'")
+    log.add("info", f"Start cyklicznego wysyłania co {publisher.interval:g} s na '{publisher.prefix}/#' (4 metryki)")
     return {"ok": True}
 
 
@@ -243,10 +322,9 @@ def sensor_once():
     return JSONResponse(res, status_code=200 if res["ok"] else 400)
 
 
-@app.post("/api/sensor/spike")
-def sensor_spike():
-    sensor.spike()
-    log.add("info", "Wymuszono skok ciśnienia (symulacja zakłócenia procesu)")
+@app.post("/api/sensor/disturb")
+def sensor_disturb(req: DisturbReq):
+    log.add("info", f"Zakłócenie procesu: {device.disturb(req.kind)}")
     return {"ok": True}
 
 

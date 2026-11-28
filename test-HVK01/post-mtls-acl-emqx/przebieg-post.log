@@ -1,5 +1,5 @@
-czas_UTC=2026-11-28T13:58:51.064Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T13:58:51.064Z","v":15,"u":"Pa","q":"good","seq":1}
-czas_UTC=2026-11-28T13:58:53.393Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T13:58:53.393Z","v":2,"u":"Pa","q":"good","seq":2}
-czas_UTC=2026-11-28T13:58:55.745Z | klient=test-injector-01 | kod_pub=0 | payload={"ts":"2026-11-28T13:58:55.745Z","v":15,"u":"Pa","q":"good","seq":3}
-czas_UTC=2026-11-28T13:58:58.083Z | klient=(bez certyfikatu, login gw-hvk-01) | kod_pub=7
-czas_UTC=2026-11-28T13:59:00.385Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T13:59:00.385Z","v":15,"u":"Pa","q":"good","seq":4}
+czas_UTC=2026-11-28T14:17:16.613Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T14:17:16.613Z","v":15,"u":"Pa","q":"good","seq":1}
+czas_UTC=2026-11-28T14:17:18.956Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T14:17:18.956Z","v":2,"u":"Pa","q":"good","seq":2}
+czas_UTC=2026-11-28T14:17:21.314Z | klient=test-injector-01 | kod_pub=0 | payload={"ts":"2026-11-28T14:17:21.314Z","v":15,"u":"Pa","q":"good","seq":3}
+czas_UTC=2026-11-28T14:17:23.659Z | klient=(bez certyfikatu, login gw-hvk-01) | kod_pub=7
+czas_UTC=2026-11-28T14:17:25.945Z | klient=gw-hvk-01 | kod_pub=0 | payload={"ts":"2026-11-28T14:17:25.945Z","v":15,"u":"Pa","q":"good","seq":4}

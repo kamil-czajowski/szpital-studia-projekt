@@ -40,10 +40,15 @@ docker compose exec -T sniffer tcpdump -i eth0 -U -s 0 -w - "$FILTER" 2>/dev/nul
 TCPDUMP_PID=$!
 
 echo "Przechwytywanie: '$FILTER' (zamknij Wiresharka, aby zakończyć)"
-WS_CMD="wireshark -k -i '$FIFO' -o 'gui.window_title:MQTT live ($FILTER)'"
-# Wireshark przechwytuje przez dumpcap, który wymaga grupy "wireshark". Jeśli grupa
+# Wireshark: z PATH (Linux) albo z pakietu aplikacji (macOS); można wskazać ręcznie: WIRESHARK=/ścieżka
+WS="${WIRESHARK:-$(command -v wireshark || true)}"
+[[ -z "$WS" && -x /Applications/Wireshark.app/Contents/MacOS/Wireshark ]] && WS=/Applications/Wireshark.app/Contents/MacOS/Wireshark
+[[ -n "$WS" ]] || { echo "Nie znaleziono Wiresharka (ustaw WIRESHARK=/ścieżka/do/wireshark)" >&2; exit 1; }
+WS_CMD="'$WS' -k -i '$FIFO' -o 'gui.window_title:MQTT live ($FILTER)'"
+# Linux: Wireshark przechwytuje przez dumpcap, który wymaga grupy "wireshark". Jeśli grupa
 # nie jest jeszcze aktywna w tej sesji (nie było ponownego logowania) - użyj newgrp.
-if id -nG | tr ' ' '\n' | grep -qx wireshark; then
+# macOS: odczyt z potoku nie wymaga uprawnień do interfejsów.
+if [[ "$(uname)" == "Darwin" ]] || id -nG | tr ' ' '\n' | grep -qx wireshark; then
   eval "$WS_CMD"
 else
   newgrp wireshark <<< "$WS_CMD"

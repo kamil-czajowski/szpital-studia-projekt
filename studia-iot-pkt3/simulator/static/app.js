@@ -48,11 +48,11 @@ function setMode(m, setPort = true) {
 
 // [login, hasło (tylko 1883), certyfikat klienta (CN, tylko 8883)]
 const ACCOUNTS = () => ({
-  czujnik: ["czujnik_cisnienia", D.password, "czujnik_cisnienia"],
-  scada: ["scada_panel", D.scada_password, "scada_panel"],
+  device: [D.username, D.password, D.device_id],
+  scada: [D.scada_user, D.scada_password, D.scada_user],
   injector: ["test-injector-01", "", "test-injector-01"],
-  nocert: ["czujnik_cisnienia", D.password, ""],
-  bad: ["czujnik_cisnienia", "zle-haslo", "czujnik_cisnienia"],
+  nocert: [D.username, D.password, ""],
+  bad: [D.username, "zle-haslo", D.device_id],
   anon: ["", "", ""],
 });
 
@@ -99,11 +99,10 @@ async function connect() {
       client_id: $("clientId").value.trim(),
       username: $("username").value.trim(),
       password: $("password").value,
-      sensor_id: D.sensor_id,
-      // status/komendy tylko dla konta czujnika (inne konta nie mają do nich praw);
+      // stan (LWT) i polecenia tylko dla tożsamości bramy (inne konta nie mają do nich praw);
       // na 8883 tożsamością jest CN certyfikatu, na 1883 - login
-      status_topic: identity() === "czujnik_cisnienia" ? D.status_topic : "",
-      command_topic: identity() === "czujnik_cisnienia" ? D.command_topic : "",
+      status_topic: identity() === D.device_id ? D.status_topic : "",
+      command_topic: identity() === D.device_id ? D.command_topic : "",
     });
     toast(mode === "tls" ? "Połączono przez mTLS" : "Połączono (bez szyfrowania)");
   } catch (_) { /* toast już pokazany */ }
@@ -117,10 +116,10 @@ async function connect() {
 // ------------------------------------------------------------------ czujnik
 async function pushSensorConfig() {
   await api("/api/sensor/config", {
-    topic: $("topic").value.trim(),
+    prefix: $("prefix").value.trim(),
     interval: Number($("interval").value),
     qos: Number($("qos").value),
-    setpoint: Number($("setpoint").value),
+    mode: $("mode").value,
   });
   formDirty = false;
 }
@@ -156,22 +155,50 @@ function renderConn(m) {
   }
 }
 
+const METRIC_TOPIC = (s, k) => `${s.prefix}/${k}`;
+
+function buildMetrics(s) {
+  const box = $("metrics");
+  if (box.dataset.ready === s.metrics.map((x) => x.key).join()) return;
+  box.innerHTML = "";
+  for (const mt of s.metrics) {
+    const el = document.createElement("div");
+    el.className = "metric";
+    el.id = "m-" + mt.key;
+    el.innerHTML = `<div class="metric-head"><span class="metric-name"></span><span class="badge">—</span></div>
+      <div class="value"><span class="v">—</span><span class="unit"></span></div>
+      <div class="meta"></div><canvas></canvas><code></code>`;
+    el.querySelector(".metric-name").textContent = mt.name;
+    el.querySelector(".unit").textContent = mt.unit;
+    box.append(el);
+  }
+  box.dataset.ready = s.metrics.map((x) => x.key).join();
+}
+
 function renderSensor(s, m) {
-  $("sensorIdLabel").textContent = s.sensor_id;
-  $("spLabel").textContent = s.setpoint.toFixed(1);
-  $("loLabel").textContent = s.alarm_low;
-  $("hiLabel").textContent = s.alarm_high;
-  if (s.last) {
-    $("pValue").textContent = s.last.p.toFixed(3);
-    const b = $("pStatus");
-    b.textContent = s.last.s;
-    b.className = "badge " + (s.last.s === "OK" ? "ok" : "alarm");
+  $("sensorIdLabel").textContent = s.device_id;
+  $("roomLabel").textContent = s.room.toUpperCase();
+  const ml = $("modeLabel");
+  ml.textContent = "tryb: " + (D.modes?.[s.mode] || s.mode);
+  ml.className = "mode-pill" + (s.mode === "septic_negative" ? " neg" : "");
+  buildMetrics(s);
+  for (const mt of s.metrics) {
+    const el = $("m-" + mt.key);
+    const v = s.last?.v?.[mt.key], st = s.last?.s?.[mt.key];
+    if (v !== undefined) el.querySelector(".v").textContent = v.toFixed(mt.decimals);
+    const b = el.querySelector(".badge");
+    b.textContent = st || "—";
+    b.className = "badge" + (st ? (st === "OK" ? " ok" : " alarm") : "");
+    el.classList.toggle("alarm", !!st && st !== "OK");
+    el.querySelector(".meta").textContent =
+      `zadana ${mt.setpoint} · alarm < ${mt.alarm_low} / > ${mt.alarm_high} ${mt.unit}`;
+    el.querySelector("code").textContent = METRIC_TOPIC(s, mt.key);
   }
   if (!formDirty && document.activeElement?.closest("#sensorCard") == null) {
-    $("topic").value = s.topic;
+    $("prefix").value = s.prefix;
     $("interval").value = s.interval;
     $("qos").value = String(s.qos);
-    $("setpoint").value = s.setpoint;
+    $("mode").value = s.mode;
   }
   $("btnStart").disabled = s.running || m.state !== "connected";
   $("btnStop").disabled = !s.running;
@@ -196,7 +223,7 @@ function renderEvents(events) {
   for (const e of events) {
     const li = document.createElement("li");
     li.className = "e-" + e.level;
-    if (e.level === "tx" && e.message.includes("PUBLISH") && e.detail?.includes('"seq"')) li.dataset.telemetry = "1";
+    if (e.level === "tx" && e.message.includes("/tele/")) li.dataset.telemetry = "1";
     const t = document.createElement("span"); t.className = "t"; t.textContent = e.time;
     const lv = document.createElement("span"); lv.className = "lv lv-" + e.level; lv.textContent = LV[e.level] || e.level;
     const msg = document.createElement("span"); msg.className = "msg"; msg.textContent = e.message;
@@ -213,41 +240,70 @@ function renderEvents(events) {
   if (atTop) ol.scrollTop = 0;
 }
 
-function drawChart(hist, s) {
-  const c = $("chart");
+function drawSpark(c, vals, mt) {
   const dpr = window.devicePixelRatio || 1;
   const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
   if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
   const g = c.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const css = getComputedStyle(document.documentElement);
   const col = (n) => css.getPropertyValue(n).trim();
-  const vals = hist.map((x) => x.p);
-  const lo = Math.min(s.alarm_low - 0.5, ...vals), hi = Math.max(s.alarm_high + 0.5, ...vals);
-  const y = (v) => h - 18 - ((v - lo) / (hi - lo)) * (h - 28);
-  const padL = 34;
-
-  g.font = "11px system-ui"; g.fillStyle = col("--muted"); g.textBaseline = "middle";
-  for (const [v, c2] of [[s.alarm_high, "--err"], [s.setpoint, "--muted"], [s.alarm_low, "--err"]]) {
-    g.strokeStyle = col(c2); g.globalAlpha = 0.5; g.setLineDash([4, 4]);
-    g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(w, y(v)); g.stroke();
-    g.globalAlpha = 1; g.setLineDash([]);
-    g.fillText(v.toFixed(1), 2, y(v));
+  const span = mt.alarm_high - mt.alarm_low;
+  const lo = Math.min(mt.alarm_low - span * 0.15, ...vals), hi = Math.max(mt.alarm_high + span * 0.15, ...vals);
+  const y = (v) => h - 3 - ((v - lo) / (hi - lo || 1)) * (h - 6);
+  for (const [v, c2] of [[mt.alarm_high, "--err"], [mt.setpoint, "--muted"], [mt.alarm_low, "--err"]]) {
+    g.strokeStyle = col(c2); g.globalAlpha = 0.45; g.setLineDash([3, 3]); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, y(v)); g.lineTo(w, y(v)); g.stroke();
   }
-  if (vals.length < 2) {
-    g.fillText("Brak pomiarów", padL + 8, h / 2);
-    return;
-  }
+  g.globalAlpha = 1; g.setLineDash([]);
+  if (vals.length < 2) return;
   const n = 60, pts = vals.slice(-n);
-  const x = (i) => padL + (i / (n - 1)) * (w - padL - 4);
-  g.strokeStyle = col("--accent"); g.lineWidth = 2; g.lineJoin = "round";
+  const x = (i) => (i / (n - 1)) * (w - 4);
+  g.strokeStyle = col("--accent"); g.lineWidth = 1.8; g.lineJoin = "round";
   g.beginPath();
   pts.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
   g.stroke();
-  const last = pts[pts.length - 1];
   g.fillStyle = col("--accent");
-  g.beginPath(); g.arc(x(pts.length - 1), y(last), 3.5, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(x(pts.length - 1), y(pts[pts.length - 1]), 3, 0, Math.PI * 2); g.fill();
+}
+
+function drawChart(hist, s) {
+  for (const mt of s.metrics) {
+    const c = document.querySelector(`#m-${mt.key} canvas`);
+    if (c) drawSpark(c, hist.map((x) => x.v[mt.key]).filter((v) => v !== undefined), mt);
+  }
+}
+
+// ------------------------------------------------------------------ testy ACL (presety)
+function presets() {
+  const base = D.telemetry_prefix.replace(/\/tele$/, "");
+  const ts = () => new Date().toISOString();
+  const seq = () => Math.floor(Date.now() / 1000);
+  const mode = (approvers) => JSON.stringify({ ts: ts(), mode: "septic_negative", req: "CHG-0142", approved_by: approvers, seq: seq() });
+  return [
+    ["ok", "brama: telemetria ✓", `${base}/tele/dp_pa`, () => JSON.stringify({ ts: ts(), v: 15.0, u: "Pa", q: "good", seq: seq() })],
+    ["deny", "brama → polecenie ✕", `${base}/cmd/mode`, () => mode(["op.kowalski", "kier.nowak"])],
+    ["deny", "fałszywe ciśnienie O₂ ✕", "smartmed/gaz/zsw-bo/esp-gaz-p-03/tele/p_kpa",
+      () => JSON.stringify({ ts: ts(), v: 250.0, u: "kPa", q: "good", seq: seq() })],
+    ["ok", "SCADA: tryb sali ✓", `${base}/cmd/mode`, () => mode(["op.kowalski", "kier.nowak"])],
+    ["", "SCADA: 1 zatwierdzenie (brama odrzuci)", `${base}/cmd/mode`, () => mode(["op.kowalski"])],
+    ["", "SCADA: interwał 1 s", `${base}/cmd/config`, () => JSON.stringify({ cmd: "set_interval", value: 1, req: "CFG-1" })],
+    ["deny", "SCADA → fałszywy pomiar ✕", `${base}/tele/dp_pa`, () => JSON.stringify({ ts: ts(), v: 15.0, u: "Pa", q: "good", seq: seq() })],
+  ];
+}
+
+function buildPresets() {
+  const box = $("pubPresets");
+  for (const [cls, label, topic, payload] of presets()) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip " + cls;
+    b.textContent = label;
+    b.addEventListener("click", () => { $("pubTopic").value = topic; $("pubPayload").value = payload(); });
+    box.append(b);
+  }
 }
 
 // ------------------------------------------------------------------ polling
@@ -276,8 +332,12 @@ async function init() {
   fillClientCerts();
   applyAccount();
   setMode(D.tls ? "tls" : "plain");
-  $("pubTopic").value = D.command_topic;
-  $("pubPayload").value = '{"cmd":"otworz_zawor","value":100}';
+  for (const [k, label] of Object.entries(D.modes)) {
+    const o = document.createElement("option"); o.value = k; o.textContent = label; $("mode").append(o);
+  }
+  buildPresets();
+  $("pubTopic").value = D.command_topic.replace(/#$/, "mode");
+  $("pubPayload").value = JSON.stringify({ mode: "septic_negative", req: "CHG-0142", approved_by: ["op.kowalski", "kier.nowak"], seq: 1 });
 
   document.querySelectorAll(".seg").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   $("account").addEventListener("change", applyAccount);
@@ -286,7 +346,7 @@ async function init() {
   $("btnConnect").addEventListener("click", connect);
   $("btnDisconnect").addEventListener("click", () => api("/api/disconnect").then(poll));
 
-  ["topic", "interval", "qos", "setpoint"].forEach((id) => {
+  ["prefix", "interval", "qos", "mode"].forEach((id) => {
     $(id).addEventListener("input", () => { formDirty = true; });
     $(id).addEventListener("change", () => pushSensorConfig().catch(() => {}));
   });
@@ -301,12 +361,8 @@ async function init() {
     await api("/api/sensor/once").catch(() => {});
     poll();
   });
-  $("btnSpike").addEventListener("click", () => api("/api/sensor/spike").then(poll));
-
-  document.querySelectorAll("#pubPresets .chip").forEach((c) => c.addEventListener("click", () => {
-    $("pubTopic").value = c.dataset.topic;
-    $("pubPayload").value = c.dataset.payload;
-  }));
+  document.querySelectorAll(".disturb").forEach((b) => b.addEventListener("click", () =>
+    api("/api/sensor/disturb", { kind: b.dataset.kind }).then(poll).catch(() => {})));
   $("btnPublish").addEventListener("click", () => api("/api/publish", {
     topic: $("pubTopic").value, payload: $("pubPayload").value,
     qos: Number($("pubQos").value), retain: $("pubRetain").checked,

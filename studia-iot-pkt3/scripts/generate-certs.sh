@@ -15,15 +15,15 @@
 #                                                       dogeneruje brakujące certyfikaty klientów)
 #          FORCE=1 ./scripts/generate-certs.sh         (całe PKI od nowa)
 #          EXTRA_SAN="IP:192.168.1.50" ./scripts/generate-certs.sh   (dodatkowe nazwy brokera)
-#          CLIENTS="czujnik_cisnienia nowe-urzadzenie" ./scripts/generate-certs.sh
+#          CLIENTS="gw-hvo-01 nowe-urzadzenie" ./scripts/generate-certs.sh
 set -euo pipefail
 
 CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
 DAYS_ROOT=7300
 DAYS_ISSUING=3650
 DAYS_LEAF=825
-# Konta etapu 3 oraz tożsamości testu HVK-01 z etapu 4 (docs/02 § 6, test-HVK01/)
-CLIENTS="${CLIENTS:-czujnik_cisnienia scada_panel gw-hvk-01 monitor-01 test-injector-01}"
+# Tożsamości z inwentaryzacji (docs/02 § 6) oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
+CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 monitor-01 test-injector-01}"
 SUBJ="/C=PL/O=Smart-Med Lab"
 mkdir -p "$CERT_DIR/clients"
 cd "$CERT_DIR"

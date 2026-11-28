@@ -1,6 +1,6 @@
 # IoT — Etap 3: bezpieczeństwo komunikacji MQTT
 
-Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symulator czujnika ciśnienia** z panelem WWW, uruchamiane przez Docker Compose.
+Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symulator bramy GW-HVK sali operacyjnej OR1** (4 parametry: Δp, temperatura, wilgotność, przepływ nawiewu; tematy `smartmed/hvk/or1/gw-hvk-01/...`) z panelem WWW, uruchamiane przez Docker Compose.
 
 ## Szybki start
 
@@ -8,7 +8,7 @@ Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symula
 cp .env.example .env && nano .env    # 0. ustaw hasła (w repo nie ma żadnych haseł)
 ./scripts/generate-certs.sh          # 1. Root CA -> Issuing CA -> certyfikaty brokera i klientów -> ./certs
 docker compose up -d --build         # 2. broker + symulator + sniffer
-xdg-open http://localhost:8000       # 3. panel symulatora (mTLS, wybór certyfikatu klienta)
+open http://localhost:8000           # 3. panel symulatora (macOS: open, Linux: xdg-open)
 ./scripts/wireshark-live.sh tls      # 4. podgląd ruchu w Wiresharku (plain | tls | all)
 ```
 

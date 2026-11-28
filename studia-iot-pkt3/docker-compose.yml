@@ -1,8 +1,8 @@
 # Etap 3 - bezpieczeństwo komunikacji MQTT
 #   emqx       - broker MQTT (8883 mTLS; 1883 jawnie tylko dla dowodu „przed”; 18083 panel WWW)
-#   simulator  - symulator czujnika ciśnienia z panelem WWW (http://localhost:8000)
+#   simulator  - symulator bramy GW-HVK sali operacyjnej OR1 (4 parametry) z panelem WWW (http://localhost:8000)
 #   sniffer    - tcpdump w przestrzeni sieciowej brokera -> podgląd ruchu w Wiresharku
-#   mqtt-cli   - klienci mosquitto_pub/sub do testów (np. jako scada_panel), profil "tools"
+#   mqtt-cli   - klienci mosquitto_pub/sub do testów (np. jako nodered-01), profil "tools"
 #
 # Przed pierwszym uruchomieniem:
 #   1. cp .env.example .env   i ustaw w nim hasła
@@ -26,7 +26,7 @@ services:
       EMQX_NODE__NAME: emqx@127.0.0.1   # pojedynczy węzeł - stała nazwa
       EMQX_NODE__COOKIE: ${EMQX_NODE_COOKIE:?Ustaw EMQX_NODE_COOKIE w pliku .env}
       EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?Ustaw EMQX_DASHBOARD_PASSWORD w pliku .env}
-      SENSOR_PASSWORD: ${SENSOR_PASSWORD:?Ustaw SENSOR_PASSWORD w pliku .env}
+      DEVICE_PASSWORD: ${DEVICE_PASSWORD:?Ustaw DEVICE_PASSWORD w pliku .env}
       SCADA_PASSWORD: ${SCADA_PASSWORD:?Ustaw SCADA_PASSWORD w pliku .env}
       # 1883 bez szyfrowania: domyślnie wyłączony (konfiguracja docelowa)
       EMQX_LISTENERS__TCP__DEFAULT__ENABLE: ${MQTT_PLAIN_ENABLE:-false}
@@ -65,18 +65,21 @@ services:
 
   simulator:
     build: ./simulator
-    container_name: pressure-simulator
+    container_name: gw-hvk-simulator
     environment:
       MQTT_HOST: emqx
       MQTT_TLS: "true"             # domyślny tryb w panelu (1883 jest domyślnie wyłączony)
       MQTT_TLS_VERSION: "1.2"
       MQTT_CA_FILE: /certs/ca.crt
       MQTT_CLIENT_CERT_DIR: /certs/clients   # <CN>.crt + <CN>.key dla mTLS
-      MQTT_USERNAME: czujnik_cisnienia
-      # hasła z .env - tylko do wstępnego wypełnienia formularza w panelu
-      MQTT_PASSWORD: ${SENSOR_PASSWORD:?Ustaw SENSOR_PASSWORD w pliku .env}
+      # urządzenie = brama GW-HVK (HVK-08), sala OR1 -> smartmed/hvk/or1/gw-hvk-01/...
+      DEVICE_ID: gw-hvk-01
+      ROOM: or1
+      MQTT_USERNAME: gw-hvk-01
+      SCADA_USERNAME: nodered-01
+      # hasła z .env - tylko do wstępnego wypełnienia formularza w panelu (port 1883)
+      MQTT_PASSWORD: ${DEVICE_PASSWORD:?Ustaw DEVICE_PASSWORD w pliku .env}
       SCADA_PASSWORD: ${SCADA_PASSWORD:?Ustaw SCADA_PASSWORD w pliku .env}
-      SENSOR_ID: PT-101
       PUBLISH_INTERVAL: "2"
       # Opcjonalnie: zapis kluczy sesji TLS do odszyfrowania ruchu w Wiresharku
       TLS_KEYLOG_FILE: ${TLS_KEYLOG_FILE:-}

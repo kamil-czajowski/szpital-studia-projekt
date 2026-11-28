@@ -17,7 +17,7 @@ check() {  # nazwa_zmiennej wartość
       echo "BŁĄD: $1 nie może zawierać przecinków, cudzysłowów ani spacji" >&2; exit 1 ;;
   esac
 }
-check SENSOR_PASSWORD "${SENSOR_PASSWORD:-}"
+check DEVICE_PASSWORD "${DEVICE_PASSWORD:-}"
 check SCADA_PASSWORD "${SCADA_PASSWORD:-}"
 check EMQX_DASHBOARD_PASSWORD "${EMQX_DASHBOARD__DEFAULT_PASSWORD:-}"
 check EMQX_NODE_COOKIE "${EMQX_NODE__COOKIE:-}"
@@ -29,11 +29,11 @@ esac
 umask 077
 {
   echo "user_id,password,is_superuser"
-  echo "czujnik_cisnienia,${SENSOR_PASSWORD},false"
-  echo "scada_panel,${SCADA_PASSWORD},false"
+  echo "gw-hvk-01,${DEVICE_PASSWORD},false"
+  echo "nodered-01,${SCADA_PASSWORD},false"
 } > "$USERS_FILE"
 
 # hasła urządzeń nie są już potrzebne w środowisku procesu brokera
-unset SENSOR_PASSWORD SCADA_PASSWORD
+unset DEVICE_PASSWORD SCADA_PASSWORD
 
 exec /usr/bin/docker-entrypoint.sh "$@"

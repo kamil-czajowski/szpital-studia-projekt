@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Symulator PT-101 · MQTT</title>
+  <title>Symulator GW-HVK · sala operacyjna · MQTT</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -11,8 +11,8 @@
   <div class="brand">
     <svg viewBox="0 0 24 24" class="gauge" aria-hidden="true"><path d="M12 4a9 9 0 0 0-9 9 9 9 0 0 0 2 5.6h14A9 9 0 0 0 21 13a9 9 0 0 0-9-9Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 13 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13" r="1.6" fill="currentColor"/></svg>
     <div>
-      <h1>Symulator czujnika ciśnienia</h1>
-      <p class="sub">MQTT 5 · broker EMQX · <span id="sensorIdLabel">PT-101</span></p>
+      <h1>Symulator sali operacyjnej</h1>
+      <p class="sub">MQTT 5 · broker EMQX · brama <span id="sensorIdLabel">gw-hvk-01</span></p>
     </div>
   </div>
   <div id="connPill" class="pill pill-off"><span class="dot"></span><span id="connText">Rozłączono</span></div>
@@ -60,11 +60,11 @@
     <div class="row">
       <label class="grow">Konto
         <select id="account">
-          <option value="czujnik">czujnik_cisnienia (urządzenie)</option>
-          <option value="scada">scada_panel (SCADA)</option>
+          <option value="device">gw-hvk-01 (brama sali, urządzenie)</option>
+          <option value="scada">nodered-01 (SCADA / BMS)</option>
           <option value="injector">test-injector-01 (ważny certyfikat, brak praw w ACL)</option>
-          <option value="nocert">czujnik_cisnienia bez certyfikatu klienta (mTLS: odrzucenie)</option>
-          <option value="bad">czujnik_cisnienia + błędne hasło (1883)</option>
+          <option value="nocert">gw-hvk-01 bez certyfikatu klienta (mTLS: odrzucenie)</option>
+          <option value="bad">gw-hvk-01 + błędne hasło (1883)</option>
           <option value="anon">anonimowo (bez loginu)</option>
           <option value="custom">własne…</option>
         </select>
@@ -86,31 +86,33 @@
 
   <!-- ======================= POMIAR ======================= -->
   <section class="card" id="sensorCard">
-    <h2>2. Czujnik — pomiary</h2>
-    <div class="readout">
-      <div>
-        <div class="value"><span id="pValue">—</span><span class="unit">bar</span></div>
-        <div class="meta">wartość zadana <b id="spLabel">6.0</b> bar · alarm &lt; <span id="loLabel">4.5</span> / &gt; <span id="hiLabel">7.5</span></div>
-      </div>
-      <span id="pStatus" class="badge">—</span>
+    <div class="card-head">
+      <h2>2. Sala <span id="roomLabel">OR1</span> — parametry</h2>
+      <span class="mode-pill" id="modeLabel">—</span>
     </div>
-    <canvas id="chart" height="150" aria-label="Wykres ciśnienia"></canvas>
+    <div class="metrics" id="metrics"></div>
 
     <div class="row">
-      <label class="grow">Temat telemetrii<input id="topic" autocomplete="off"></label>
+      <label class="grow">Prefiks tematów telemetrii (+ /&lt;metryka&gt;)<input id="prefix" autocomplete="off"></label>
     </div>
     <div class="row">
       <label>Interwał [s]<input id="interval" type="number" step="0.5" min="0.2"></label>
       <label>QoS
         <select id="qos"><option>0</option><option>1</option><option>2</option></select>
       </label>
-      <label>Wartość zadana [bar]<input id="setpoint" type="number" step="0.1" min="0"></label>
+      <label class="grow">Tryb sali (panel w sali)
+        <select id="mode"></select>
+      </label>
     </div>
     <div class="actions">
       <button id="btnStart" class="btn primary">Start</button>
       <button id="btnStop" class="btn">Stop</button>
       <button id="btnOnce" class="btn">Wyślij 1 pomiar</button>
-      <button id="btnSpike" class="btn ghost">Skok ciśnienia</button>
+    </div>
+    <div class="actions">
+      <button class="btn ghost disturb" data-kind="door">Otwarte drzwi</button>
+      <button class="btn ghost disturb" data-kind="fan">Awaria wentylatora</button>
+      <button class="btn ghost disturb" data-kind="humid">Awaria nawilżacza</button>
     </div>
     <p class="stats" id="stats"></p>
   </section>
@@ -120,12 +122,7 @@
     <h2>3. Test uprawnień (ACL)</h2>
     <p class="hint">Wyślij wiadomość na temat, do którego zalogowane konto nie ma prawa. Przy QoS 1 broker odpowie
       <code>PUBACK 0x87 Not authorized</code>, a w logach EMQX pojawi się wpis o odmowie.</p>
-    <div class="chips" id="pubPresets">
-      <button type="button" class="chip deny" data-topic="zaklad/hala1/cisnienie/komendy" data-payload='{"cmd":"otworz_zawor","value":100}'>czujnik → komendy ✕</button>
-      <button type="button" class="chip deny" data-topic="zaklad/hala2/cisnienie/telemetria" data-payload='{"pressure":99.9}'>inna hala ✕</button>
-      <button type="button" class="chip ok" data-topic="zaklad/hala1/cisnienie/telemetria" data-payload='{"sensor_id":"PT-101","pressure":6.0,"unit":"bar"}'>telemetria ✓</button>
-      <button type="button" class="chip" data-topic="zaklad/hala1/cisnienie/komendy" data-payload='{"cmd":"set_interval","value":1}'>komenda SCADA</button>
-    </div>
+    <div class="chips" id="pubPresets"></div>
     <label>Temat<input id="pubTopic" autocomplete="off"></label>
     <label>Treść (payload)<textarea id="pubPayload" rows="2" spellcheck="false"></textarea></label>
     <div class="row end">
@@ -141,7 +138,7 @@
       <label class="grow">Subskrybuj temat<input id="subTopic" value="#" autocomplete="off"></label>
       <button id="btnSubscribe" class="btn">Subskrybuj</button>
     </div>
-    <p class="hint">Np. <code>#</code> lub <code>$SYS/#</code> — oba zabronione dla każdego konta.</p>
+    <p class="hint">Np. <code>#</code> lub <code>$SYS/#</code> — zabronione dla każdego konta. <code>smartmed/#</code> wolno tylko SCADA (<code>nodered-01</code>).</p>
   </section>
 
   <!-- ======================= DZIENNIK ======================= -->

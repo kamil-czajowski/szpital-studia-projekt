@@ -1,6 +1,6 @@
 # Etap 3 — bezpieczeństwo komunikacji MQTT: instrukcja wykonania
 
-Instrukcja prowadzi przez wszystkie punkty z `zadania.txt` na CachyOS z **Docker Desktop**. Przy każdym kroku podano, jaki zrzut ekranu wykonać do sprawozdania (📸).
+Instrukcja prowadzi przez wszystkie punkty z `zadania.txt` z **Docker Desktop** (Linux lub macOS). Przy każdym kroku podano, jaki zrzut ekranu wykonać do sprawozdania (📸).
 
 > **Uwaga o literówce w zadaniu:** `ac1. conf` to w rzeczywistości `acl.conf` (ACL = *Access Control List*, małe „L”).
 
@@ -17,9 +17,9 @@ emqx/init-users.sh        tworzy konta hasłowe (tylko dla 1883, dowód „przed
 scripts/generate-certs.sh PKI: Root CA (offline) -> Issuing CA -> certyfikat brokera i klientów
 scripts/wireshark-live.sh podgląd ruchu MQTT na żywo w Wiresharku
 scripts/capture-to-file.sh zapis ruchu do pliku .pcap (alternatywa)
-scripts/scada.sh          klient scada_panel (mosquitto_sub/pub) przez mTLS
+scripts/scada.sh          klient SCADA nodered-01 (mosquitto_sub/pub) przez mTLS
 scripts/hvk01-post.sh     powtórzenie testu HVK-01 z etapu 4 (wariant „po”) na tym brokerze
-simulator/                symulator czujnika ciśnienia (Python, FastAPI, paho-mqtt, MQTT 5) z panelem WWW
+simulator/                symulator bramy GW-HVK sali operacyjnej OR1 – 4 parametry (Python, FastAPI, paho-mqtt, MQTT 5) z panelem WWW
 sniffer/                  kontener z tcpdump podpięty do sieci brokera
 ```
 
@@ -32,20 +32,33 @@ sniffer/                  kontener z tcpdump podpięty do sieci brokera
 
 **Konfiguracja docelowa (uzgodniona w issue #29, wspólna dla etapów 3 i 4):** broker EMQX, port 8883 z obustronnym TLS. Urządzenie loguje się **certyfikatem klienta**, a jego CN staje się nazwą użytkownika (`peer_cert_as_username = cn`) – login i hasło z pakietu CONNECT są na 8883 ignorowane. Port 1883 i hasła istnieją tylko po to, żeby pokazać w Wiresharku stan „przed”.
 
-**Konta i tematy**
+**Urządzenie, konta i tematy**
+
+Scenariusz to szpital (docs/00): symulator odgrywa **bramę GW-HVK** (`gw-hvk-01`, HVK-08 z inwentaryzacji), która zbiera z czujników **sali operacyjnej OR1** cztery parametry i wysyła je do brokera. Nadzór pełni **Node-RED** (`nodered-01`, OT-02) – odpowiednik SCADA. Tematy są zgodne z drzewem z [docs/02 § 5](../docs/02-przeplywy-danych-dfd.md#5-przestrzeń-tematów-mqtt): `smartmed/<strefa>/<obiekt>/<id-urządzenia>/<klasa>/<metryka>`, gdzie `<id-urządzenia>` = CN certyfikatu.
+
+| Metryka (temat `smartmed/hvk/or1/gw-hvk-01/tele/…`) | Znaczenie | Wartość zadana | Alarm |
+|---|---|---|---|
+| `dp_pa` | różnica ciśnień sala–korytarz [Pa] (HVK-01) | +15 Pa (operacja), +5 (dyżur), −15 (septyczny) | ±10 Pa od zadanej |
+| `t_c` | temperatura [°C] (HVK-02) | 20 °C | < 17 / > 23 °C |
+| `rh_pct` | wilgotność względna [%] (HVK-02) | 50 % | < 40 / > 60 % |
+| `flow_m3h` | przepływ powietrza nawiewanego [m³/h] (HVK-03) | 2400 m³/h (dyżur 1600) | ±400 m³/h |
+
+Każda wiadomość ma postać `{"ts":"…","v":15.2,"u":"Pa","q":"good","seq":42}` – w jednym cyklu brama wysyła 4 publikacje z tym samym `ts` i `seq`.
 
 | Tożsamość (CN certyfikatu = login) | Certyfikat (8883) | Hasło (tylko 1883) | Rola |
 |---|---|---|---|
-| `czujnik_cisnienia` | `certs/clients/czujnik_cisnienia.crt` | `SENSOR_PASSWORD` w `.env` | czujnik ciśnienia PT-101 (urządzenie polowe) |
-| `scada_panel` | `certs/clients/scada_panel.crt` | `SCADA_PASSWORD` w `.env` | system nadzoru SCADA/HMI |
-| `gw-hvk-01`, `monitor-01`, `test-injector-01` | `certs/clients/<CN>.crt` | – | tożsamości testu HVK-01 z etapu 4 (sekcja 8) |
+| `gw-hvk-01` | `certs/clients/gw-hvk-01.crt` | `DEVICE_PASSWORD` w `.env` | brama GW-HVK sali operacyjnej (urządzenie; symulator) |
+| `nodered-01` | `certs/clients/nodered-01.crt` | `SCADA_PASSWORD` w `.env` | Node-RED – nadzór SCADA/BMS, jedyny wydawca poleceń |
+| `monitor-01`, `test-injector-01` | `certs/clients/<CN>.crt` | – | tożsamości testu HVK-01 z etapu 4 (sekcja 8) |
 
-| Temat | czujnik_cisnienia | scada_panel |
+| Temat (gałąź `smartmed/hvk/or1/gw-hvk-01/`) | gw-hvk-01 | nodered-01 |
 |---|---|---|
-| `zaklad/hala1/cisnienie/telemetria` | publikuje | subskrybuje (`zaklad/hala1/+/telemetria`) |
-| `zaklad/hala1/cisnienie/status` | publikuje (online/offline, LWT) | subskrybuje (`zaklad/hala1/+/status`) |
-| `zaklad/hala1/cisnienie/komendy` | subskrybuje | publikuje (`zaklad/hala1/+/komendy`) |
-| każdy inny (`#`, `$SYS/#`, inna hala…) | ✕ | ✕ |
+| `tele/<metryka>` – pomiary | publikuje | subskrybuje (`smartmed/#`) |
+| `evt/alarm` – wejście/wyjście metryki z alarmu | publikuje | subskrybuje |
+| `state` – `online`/`offline` (retain, LWT) | publikuje | subskrybuje |
+| `cmd/mode`, `cmd/config` – polecenia | subskrybuje | publikuje (`smartmed/hvk/+/+/cmd/#`) |
+| `ack/<polecenie>` – potwierdzenia poleceń | publikuje | subskrybuje |
+| każdy inny (`#`, `$SYS/#`, gałąź innego urządzenia, np. `smartmed/gaz/…`) | ✕ | ✕ publikacja (odczyt tylko `smartmed/#`) |
 
 ### Dlaczego Wireshark „nie widzi” kontenerów (Docker Desktop)
 
@@ -73,8 +86,8 @@ Docker Desktop uruchamia kontenery w maszynie wirtualnej, więc ruchu symulator 
    |---|---|
    | `EMQX_DASHBOARD_PASSWORD` | hasło użytkownika `admin` w panelu EMQX (<http://localhost:18083>) |
    | `EMQX_NODE_COOKIE` | wewnętrzny sekret węzła EMQX, np. wynik `openssl rand -hex 24` |
-   | `SENSOR_PASSWORD` | hasło konta MQTT `czujnik_cisnienia` (używane tylko na 1883) |
-   | `SCADA_PASSWORD` | hasło konta MQTT `scada_panel` (używane tylko na 1883) |
+   | `DEVICE_PASSWORD` | hasło konta MQTT `gw-hvk-01` (używane tylko na 1883) |
+   | `SCADA_PASSWORD` | hasło konta MQTT `nodered-01` (używane tylko na 1883) |
    | `MQTT_PLAIN_ENABLE` | opcjonalnie `true` – włącza port 1883 (dowód „przed”); domyślnie wyłączony |
 
    Ograniczenia: bez spacji, przecinków i cudzysłowów wewnątrz hasła. W `EMQX_DASHBOARD_PASSWORD` i `EMQX_NODE_COOKIE` nie może być też znaku `#`, bo EMQX traktuje go w zmiennych środowiskowych jako początek komentarza. Jeśli wartość zostanie pusta lub pozostanie `Wpisz haslo`, broker nie wystartuje i wypisze, którą zmienną trzeba poprawić.
@@ -96,20 +109,20 @@ Skrypt (`openssl`, klucze EC P-256/P-384) buduje dwupoziomowe PKI zgodne z [ADR-
 1. **Root CA** – `root-ca.key` i samopodpisany `ca.crt` („Smart-Med Lab Root CA”, `pathlen:1`). Klucz Root CA **nie trafia do żadnego kontenera** – w środowisku docelowym leży offline (sejf). Służy tylko do podpisania Issuing CA.
 2. **Issuing CA** – `issuing-ca.key` i `issuing-ca.crt` podpisany przez Root CA (`pathlen:0`, nie może wystawić kolejnego CA). To on podpisuje certyfikaty brokera i urządzeń. `ca-chain.crt` = Issuing CA + Root CA.
 3. **Certyfikat serwera** – `server.key` i `server.crt` (CN=emqx, `extendedKeyUsage=serverAuth`, `subjectAltName`: `emqx`, `localhost`, `127.0.0.1`). `server.crt` zawiera też Issuing CA, więc klient, który ufa tylko Root CA, zbuduje pełny łańcuch.
-4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `czujnik_cisnienia`, `scada_panel`, `gw-hvk-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
+4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
 
 Sprawdzenie:
 ```bash
 openssl verify -CAfile certs/ca.crt -untrusted certs/issuing-ca.crt certs/server.crt              # -> OK
-openssl verify -CAfile certs/ca.crt -untrusted certs/issuing-ca.crt certs/clients/czujnik_cisnienia.crt
-openssl x509 -in certs/clients/czujnik_cisnienia.crt -noout -subject -issuer -ext extendedKeyUsage
+openssl verify -CAfile certs/ca.crt -untrusted certs/issuing-ca.crt certs/clients/gw-hvk-01.crt
+openssl x509 -in certs/clients/gw-hvk-01.crt -noout -subject -issuer -ext extendedKeyUsage
 ```
 
 📸 Zrzut wyniku skryptu (weryfikacja łańcuchów `OK` + SAN).
 
 > Kto co dostaje: `root-ca.key` i `issuing-ca.key` nie trafiają do żadnego kontenera. Broker dostaje `server.key` + `server.crt` + `ca-chain.crt` (do weryfikacji klientów). Każdy klient dostaje `ca.crt` (żeby zweryfikować broker) oraz **własny** certyfikat i klucz. Katalog `certs/` jest w `.gitignore`, więc klucze prywatne nie trafią do repozytorium.
 >
-> Masz `certs/` ze starszej wersji (jedno CA)? Skrypt to wykryje – wygeneruj PKI od nowa: `FORCE=1 ./scripts/generate-certs.sh`.
+> Masz `certs/` ze starszej wersji (jedno CA)? Skrypt to wykryje – wygeneruj PKI od nowa: `FORCE=1 ./scripts/generate-certs.sh`. Brakujące certyfikaty klientów (np. `nodered-01`) skrypt dogeneruje przy zwykłym uruchomieniu.
 
 ---
 
@@ -126,7 +139,7 @@ W wyniku `listeners` powinien być `ssl:default` na `0.0.0.0:8883` z `running: t
 Test mTLS z poziomu hosta (z certyfikatem klienta i bez niego):
 ```bash
 openssl s_client -connect localhost:8883 -CAfile certs/ca.crt -servername localhost \
-  -cert certs/clients/czujnik_cisnienia.crt -key certs/clients/czujnik_cisnienia.key </dev/null 2>/dev/null \
+  -cert certs/clients/gw-hvk-01.crt -key certs/clients/gw-hvk-01.key </dev/null 2>/dev/null \
   | grep -E 'Protocol|Cipher is|Verify return'
 # -> Verify return code: 0 (ok)
 
@@ -146,8 +159,8 @@ Konta hasłowe istnieją tylko dla portu 1883 (dowód „przed”, sekcja 6). Tw
 
 ```csv
 user_id,password,is_superuser
-czujnik_cisnienia,<SENSOR_PASSWORD z .env>,false
-scada_panel,<SCADA_PASSWORD z .env>,false
+gw-hvk-01,<DEVICE_PASSWORD z .env>,false
+nodered-01,<SCADA_PASSWORD z .env>,false
 ```
 
 `emqx.conf` (sekcja `authentication`, `bootstrap_file`) importuje ten plik przy pierwszym starcie do wbudowanej bazy EMQX. Hasła są tam zapisywane jako **SHA-256 z solą**, a nie jawnym tekstem. Dzięki temu żadne hasło nie jest zapisane w repozytorium.
@@ -157,9 +170,9 @@ scada_panel,<SCADA_PASSWORD z .env>,false
 Weryfikacja w Dashboardzie: <http://localhost:18083> → **Access Control → Authentication → Built-in Database → Users**. 📸 Lista kont.
 
 Test uwierzytelniania w panelu symulatora (<http://localhost:8000>), pole **Konto**:
-- tryb mTLS, `czujnik_cisnienia bez certyfikatu klienta` → przy TLS 1.2 *Błąd TLS: SSLV3_ALERT_HANDSHAKE_FAILURE*, przy TLS 1.3 broker wysyła alert `certificate_required` po uścisku dłoni i klient nie dostaje CONNACK; w logu brokera `certificate_required`,
-- tryb mTLS, certyfikat `czujnik_cisnienia` i w polu **Użytkownik** wpisane `scada_panel` → broker i tak traktuje klienta jako `czujnik_cisnienia` (w logach `username: czujnik_cisnienia`), więc komendy SCADA są odrzucane,
-- tryb bez szyfrowania (1883 włączony), `czujnik_cisnienia + błędne hasło` → *Broker odrzucił połączenie: Bad user name or password (0x86)*; `anonimowo` → to samo, bo dostęp anonimowy jest wyłączony.
+- tryb mTLS, `gw-hvk-01 bez certyfikatu klienta` → przy TLS 1.2 *Błąd TLS: SSLV3_ALERT_HANDSHAKE_FAILURE*, przy TLS 1.3 broker wysyła alert `certificate_required` po uścisku dłoni i klient nie dostaje CONNACK; w logu brokera `certificate_required`,
+- tryb mTLS, certyfikat `gw-hvk-01` i w polu **Użytkownik** wpisane `nodered-01` → broker i tak traktuje klienta jako `gw-hvk-01` (w logach `username: gw-hvk-01`), więc polecenia SCADA są odrzucane,
+- tryb bez szyfrowania (1883 włączony), `gw-hvk-01 + błędne hasło` → *Broker odrzucił połączenie: Bad user name or password (0x86)*; `anonimowo` → to samo, bo dostęp anonimowy jest wyłączony.
 
 > Konta można też dodać ręcznie w Dashboardzie (**Users → + Add**). Konta z `.env` są importowane tylko wtedy, gdy baza jest pusta. Aby zaimportować je ponownie po zmianie haseł: `docker compose down -v && docker compose up -d`.
 
@@ -170,27 +183,33 @@ Test uwierzytelniania w panelu symulatora (<http://localhost:8000>), pole **Kont
 Pełna treść znajduje się w `emqx/acl.conf`. Do sprawozdania skopiuj listing (📄) i dodaj opis, np.:
 
 ```erlang
-{allow, {username, "czujnik_cisnienia"}, publish,
-    ["zaklad/hala1/cisnienie/telemetria",
-     "zaklad/hala1/cisnienie/status"]}.
-{allow, {username, "czujnik_cisnienia"}, subscribe,
-    ["zaklad/hala1/cisnienie/komendy"]}.
+{allow, {username, "gw-hvk-01"}, publish,
+    ["smartmed/hvk/+/gw-hvk-01/tele/#",
+     "smartmed/hvk/+/gw-hvk-01/evt/#",
+     "smartmed/hvk/+/gw-hvk-01/ack/#",
+     "smartmed/hvk/+/gw-hvk-01/state"]}.
+{allow, {username, "gw-hvk-01"}, subscribe,
+    ["smartmed/hvk/+/gw-hvk-01/cmd/#"]}.
 
-{allow, {username, "scada_panel"}, subscribe,
-    ["zaklad/hala1/+/telemetria",
-     "zaklad/hala1/+/status"]}.
-{allow, {username, "scada_panel"}, publish,
-    ["zaklad/hala1/+/komendy"]}.
+{allow, {username, "nodered-01"}, subscribe,
+    ["smartmed/#"]}.
+{allow, {username, "nodered-01"}, publish,
+    ["smartmed/hvk/+/+/cmd/#",
+     "smartmed/hvo/+/+/cmd/#"]}.
+
+{allow, {username, "monitor-01"}, subscribe,
+    ["smartmed/hvk/or3/+/tele/#"]}.
 
 {deny, all}.
 ```
 
 **Uzasadnienie uprawnień (propozycja tekstu):**
 
-- **`czujnik_cisnienia`** ma prawo **zapisu (publish)** wyłącznie do własnych tematów pomiarowych: `telemetria` (odczyty ciśnienia) i `status` (online/offline, także wiadomość LWT). Ma prawo **odczytu (subscribe)** tylko tematu `komendy`, skąd odbiera polecenia od SCADA (np. zmianę interwału). Czujnik nie może wysyłać komend ani czytać danych innych urządzeń. Przejęty czujnik (np. po wycieku hasła) nie może więc sterować instalacją, np. otworzyć zaworu, ani podsłuchiwać pozostałych pomiarów.
-- **`scada_panel`** ma **odczyt** telemetrii i statusu wszystkich czujników w hali (symbol `+` obejmuje jeden poziom — dowolne urządzenie w `hala1`) oraz **zapis** do tematów `komendy`. **Nie może publikować w `telemetria`**, więc nie podrobi pomiaru czujnika (integralność danych). Nie ma też dostępu do innych hal.
-- **`gw-hvk-01`, `monitor-01`** – tożsamości testu HVK-01 z etapu 4 na drzewie `smartmed/...` (docs/02 § 5–6): brama publikuje tylko telemetrię własnej gałęzi, monitor tylko ją czyta. **`test-injector-01`** ma ważny certyfikat, ale żadnej reguły – więc nic nie może.
-- **`{deny, all}.`** oraz `authorization.no_match = deny` w `emqx.conf` odrzucają wszystko, czego jawnie nie dozwolono. Obejmuje to subskrypcję `#` („podsłuch całego brokera”) i tematów systemowych `$SYS/#`. Tak działa domyślna odmowa (*default deny*) i zasada najmniejszych uprawnień (*least privilege*).
+- **`gw-hvk-01`** (brama sal operacyjnych) ma prawo **zapisu (publish)** wyłącznie we **własnej gałęzi** (`<id-urządzenia>` = jej CN): pomiary `tele/…`, alarmy `evt/…`, potwierdzenia poleceń `ack/…` i stan `state` (online/offline, także LWT). Symbol `+` na poziomie `<obiekt>` obejmuje wszystkie sale obsługiwane przez bramę (`or1`, `or3`…). Ma prawo **odczytu (subscribe)** tylko poleceń adresowanych do siebie (`cmd/#`). Przejęta brama nie wyda więc polecenia innemu urządzeniu, nie podrobi pomiarów innej strefy (np. ciśnienia tlenu `smartmed/gaz/…`) i nie podsłucha reszty szpitala.
+- **`nodered-01`** (Node-RED – nadzór SCADA/BMS) ma **odczyt** całego drzewa `smartmed/#` i **zapis** wyłącznie do tematów poleceń `cmd/…` stref, które przyjmują polecenia (HVK, HVO). **Nie może publikować w `tele/…`**, więc nie podrobi pomiaru żadnego urządzenia (integralność danych). Strefy gazów medycznych i zasilania nie przyjmują poleceń w ogóle (ADR-02), więc nie ma dla nich reguły `cmd`.
+- **Walidacja w bramie (warstwa aplikacji):** ACL decyduje, *kto* może wysłać polecenie; brama dodatkowo sprawdza *treść* – zmiana trybu sali wymaga dwóch różnych zatwierdzających (`approved_by`, ADR-06) i rosnącego `seq` (ochrona przed powtórzeniem). Odrzucenie trafia na `ack/mode` z `"result":"rejected"`.
+- **`monitor-01`** – odbiornik testu HVK-01 z etapu 4: tylko czyta telemetrię sali OR3. **`test-injector-01`** ma ważny certyfikat, ale żadnej reguły – więc nic nie może.
+- **`{deny, all}.`** oraz- **`{deny, all}.`** oraz `authorization.no_match = deny` w `emqx.conf` odrzucają wszystko, czego jawnie nie dozwolono. Obejmuje to subskrypcję `#` („podsłuch całego brokera”) i tematów systemowych `$SYS/#`. Tak działa domyślna odmowa (*default deny*) i zasada najmniejszych uprawnień (*least privilege*).
 - `authorization.cache.enable = false`, więc każda operacja jest sprawdzana na bieżąco.
 
 > Po zmianie `acl.conf` uruchom ponownie broker: `docker compose restart emqx`.
@@ -208,11 +227,11 @@ Pełna treść znajduje się w `emqx/acl.conf`. Do sprawozdania skopiuj listing 
    ```bash
    ./scripts/wireshark-live.sh plain
    ```
-2. W panelu symulatora <http://localhost:8000>: tryb **Bez szyfrowania (1883)**, konto `czujnik_cisnienia` → **Połącz** → **Wyślij 1 pomiar** (lub **Start**).
+2. W panelu symulatora <http://localhost:8000>: tryb **Bez szyfrowania (1883)**, konto `gw-hvk-01` → **Połącz** → **Wyślij 1 pomiar** (lub **Start**). Jeden pomiar to 4 publikacje – po jednej na parametr.
 3. W Wiresharku w filtrze wyświetlania wpisz `mqtt`.
-4. Kliknij pakiet **Publish Message [zaklad/hala1/cisnienie/telemetria]** i rozwiń **MQ Telemetry Transport Protocol**. Widać:
-   - **Topic:** `zaklad/hala1/cisnienie/telemetria`
-   - **Message:** `{"sensor_id": "PT-101", ..., "pressure": 6.02, ...}` jawnym tekstem (także w panelu bajtów na dole).
+4. Kliknij pakiet **Publish Message [smartmed/hvk/or1/gw-hvk-01/tele/dp_pa]** i rozwiń **MQ Telemetry Transport Protocol**. Widać:
+   - **Topic:** `smartmed/hvk/or1/gw-hvk-01/tele/dp_pa` – czyli który szpitalny system, która sala i które urządzenie,
+   - **Message:** `{"ts": "...", "v": 15.2, "u": "Pa", "q": "good", "seq": 3}` jawnym tekstem (także w panelu bajtów na dole). Pozostałe 3 pakiety to `t_c`, `rh_pct` i `flow_m3h`.
 5. Dodatkowo kliknij **Connect Command**. Pola **User Name** i **Password** są widoczne jawnym tekstem. To mocny argument w sprawozdaniu: bez TLS hasło urządzenia może przechwycić każdy w sieci.
 6. Opcjonalnie: PPM na pakiet → **Follow → TCP Stream** pokazuje całą rozmowę jako tekst.
 
@@ -229,11 +248,11 @@ Filtry, które się przydadzą: `mqtt`, `tcp.port == 1883`, `mqtt.msgtype == 3` 
    ```bash
    ./scripts/wireshark-live.sh tls
    ```
-3. W panelu: tryb **Szyfrowane mTLS (8883)**, wersja **TLS 1.2**, zaznaczona **weryfikacja certyfikatu**, certyfikat klienta `CN=czujnik_cisnienia` → **Połącz** → **Start**. W panelu pojawi się ramka z protokołem, szyfrem, certyfikatem serwera i certyfikatem klienta (📸 dodatkowy zrzut).
+3. W panelu: tryb **Szyfrowane mTLS (8883)**, wersja **TLS 1.2**, zaznaczona **weryfikacja certyfikatu**, certyfikat klienta `CN=gw-hvk-01` → **Połącz** → **Start**. W panelu pojawi się ramka z protokołem, szyfrem, certyfikatem serwera i certyfikatem klienta (📸 dodatkowy zrzut).
 4. W Wiresharku wpisz filtr `tls`. Widać kolejno:
    - **Client Hello** (SNI = `emqx`),
    - **Server Hello, Certificate, Server Key Exchange, Certificate Request, Server Hello Done** — serwer przedstawia certyfikat (łańcuch: emqx → Issuing CA) i **żąda certyfikatu klienta**,
-   - **Certificate, Client Key Exchange, Certificate Verify, Change Cipher Spec, Encrypted Handshake Message** — klient wysyła swój certyfikat (CN=czujnik_cisnienia) i dowodzi, że ma klucz prywatny,
+   - **Certificate, Client Key Exchange, Certificate Verify, Change Cipher Spec, Encrypted Handshake Message** — klient wysyła swój certyfikat (CN=gw-hvk-01) i dowodzi, że ma klucz prywatny,
    - **Change Cipher Spec, Encrypted Handshake Message** (od serwera),
    - potem już tylko **Application Data**.
 5. Kliknij pakiet **Application Data** i rozwiń **Transport Layer Security → TLSv1.2 Record Layer: Application Data Protocol** → pole **Encrypted Application Data**. Zamiast tematu i treści widać losowe bajty, a login i hasło także są zaszyfrowane.
@@ -262,14 +281,14 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
    ```bash
    docker compose logs -f emqx | grep --line-buffered -E 'denied|not_authorized|authentication_failure'
    ```
-2. W panelu symulatora (połączony jako `czujnik_cisnienia`), sekcja **3. Test uprawnień (ACL)**: kliknij **czujnik → komendy ✕** (temat `zaklad/hala1/cisnienie/komendy`, QoS 1) → **Publikuj**.
-   Czujnik próbuje wydać polecenie „otwórz zawór”, choć może komendy wyłącznie czytać.
+2. W panelu symulatora (połączony jako `gw-hvk-01`), sekcja **3. Test uprawnień (ACL)**: kliknij **brama → polecenie ✕** (temat `smartmed/hvk/or1/gw-hvk-01/cmd/mode`, QoS 1) → **Publikuj**.
+   Brama próbuje sama wydać polecenie zmiany trybu sali, choć polecenia może wyłącznie odbierać. Drugi przykład: **fałszywe ciśnienie O₂ ✕** – brama wentylacji próbuje podrobić pomiar ciśnienia tlenu w strefie gazów medycznych.
 3. W logach EMQX pojawią się wpisy:
    ```
-   [info]    tag: AUTHZ, clientid: pt101-..., msg: authorization_permission_denied, ..., username: czujnik_cisnienia,
-             topic: zaklad/hala1/cisnienie/komendy, source: file, action: PUBLISH(Q1,R0)
-   [warning] tag: AUTHZ, clientid: pt101-..., msg: cannot_publish_to_topic_due_to_not_authorized, ...,
-             username: czujnik_cisnienia, topic: zaklad/hala1/cisnienie/komendy, reason: not_authorized
+   [info]    tag: AUTHZ, clientid: gw-hvk-01-..., msg: authorization_permission_denied, ..., username: gw-hvk-01,
+             topic: smartmed/hvk/or1/gw-hvk-01/cmd/mode, source: file, action: PUBLISH(Q1,R0)
+   [warning] tag: AUTHZ, clientid: gw-hvk-01-..., msg: cannot_publish_to_topic_due_to_not_authorized, ...,
+             username: gw-hvk-01, topic: smartmed/hvk/or1/gw-hvk-01/cmd/mode, reason: not_authorized
    ```
    EMQX nie wypisuje dosłownie „Denied PUBLISH”, bo to komunikat brokera Mosquitto. Jego odpowiednikiem w EMQX jest `authorization_permission_denied ... action: PUBLISH` i `cannot_publish_to_topic_due_to_not_authorized`.
 4. Panel symulatora pokazuje jednocześnie odpowiedź brokera: **ODMOWA publikacji … PUBACK Not authorized (0x87)** (MQTT 5).
@@ -278,16 +297,21 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
 
 **Dodatkowe testy (warto mieć w sprawozdaniu):**
 - Subskrypcja `#` w panelu → `authorization_permission_denied ... action: SUBSCRIBE` + w panelu `SUBACK Not authorized (0x87)`.
-- SCADA próbuje podrobić pomiar czujnika:
+- SCADA (`nodered-01`) próbuje podrobić pomiar Δp sali:
   ```bash
   ./scripts/scada.sh deny      # -> received PUBACK (Mid: 1, RC:135)  (135 = 0x87 Not authorized)
   ```
-- Poprawne działanie uprawnień SCADA (w drugim terminalu):
+- Poprawne działanie uprawnień SCADA (w drugim terminalu – brama w panelu musi być połączona i wysyłać pomiary):
   ```bash
-  ./scripts/scada.sh sub                                   # widać telemetrię i status czujnika
-  ./scripts/scada.sh cmd '{"cmd":"set_interval","value":1}'  # czujnik zmienia interwał (widać w dzienniku panelu)
+  ./scripts/scada.sh sub               # telemetria 4 parametrów, evt/alarm, state i ack sali OR1
+  ./scripts/scada.sh mode              # zmiana trybu sali na septyczny (podciśnienie) – 2 zatwierdzających
+  ./scripts/scada.sh mode operation    # powrót do trybu operacji
+  ./scripts/scada.sh mode1             # tylko 1 zatwierdzający -> broker przepuszcza (ACL OK), ale brama odrzuca:
+                                       #    ack/mode {"result":"rejected","reason":"dual_approval_required"}
+  ./scripts/scada.sh config            # interwał pomiarów 1 s ({"cmd":"set_interval","value":1})
   ```
-  Obsługiwane komendy: `set_interval`, `set_setpoint`, `start`, `stop`.
+  Polecenia: `cmd/mode` – `{"mode":"operation|standby|septic_negative","req":…,"approved_by":[…],"seq":…}`; `cmd/config` – `set_interval`, `start`, `stop`. Te same polecenia są w panelu jako presety „SCADA: …” (zaloguj się wtedy jako `nodered-01`).
+- Zakłócenia procesu w panelu (**Otwarte drzwi**, **Awaria wentylatora**, **Awaria nawilżacza**) wywołują alarm parametru: kafelek robi się czerwony, a brama publikuje `evt/alarm` (wejście w alarm i powrót do normy) – widać to w `./scripts/scada.sh sub`.
 - Dashboard → **Access Control → Authorization → File** zawiera statystyki `allow`/`deny`.
 - Klient bez certyfikatu: `./scripts/scada.sh nocert` → `tlsv13 alert certificate required`, w logu brokera `certificate_required`.
 
@@ -311,6 +335,7 @@ Skrypt odtwarza kolejność z `test-HVK01/post-mtls-acl/` (brama `gw-hvk-01` seq
 | Wireshark: „Couldn't run dumpcap” / brak uprawnień | Wyloguj się i zaloguj ponownie (grupa `wireshark`) albo użyj `./scripts/capture-to-file.sh plain`, a potem `wireshark captures/<plik>.pcap` (otwarcie pliku nie wymaga uprawnień). |
 | Wireshark pusty | Ruch pojawia się dopiero po akcji w panelu. Przy TLS najpierw uruchom skrypt, potem kliknij **Połącz**. |
 | Błąd TLS „Hostname mismatch / IP address mismatch” | Łącz się pod nazwą z certyfikatu (`emqx` w kontenerze, `localhost` z hosta). Aby dodać IP: `EXTRA_SAN="IP:192.168.1.50" FORCE=1 ./scripts/generate-certs.sh && docker compose restart emqx`. |
+| Po aktualizacji repozytorium broker nie startuje: `required variable DEVICE_PASSWORD is missing` | Zmienna `SENSOR_PASSWORD` w `.env` zmieniła nazwę na `DEVICE_PASSWORD` – popraw `.env` (wzór w `.env.example`). Konta zmieniły się na `gw-hvk-01`/`nodered-01`, więc wykonaj też `docker compose down -v && ./scripts/generate-certs.sh && docker compose up -d --build`. |
 | Panel: `Błąd TLS: SSLV3_ALERT_HANDSHAKE_FAILURE` albo brak CONNACK przez TLS | Nie wybrano certyfikatu klienta (pole **Certyfikat klienta (mTLS)**) – na 8883 jest wymagany. |
 | `Błąd konfiguracji TLS: Brak certyfikatu klienta /certs/clients/...` | Brak certyfikatu dla tego CN: `CLIENTS="<CN>" ./scripts/generate-certs.sh`, potem `docker compose up -d simulator`. |
 | Połączenie z 1883 odrzucane (`Connection refused` / błąd sieci) | Port 1883 jest domyślnie wyłączony: `MQTT_PLAIN_ENABLE=true docker compose up -d` (sekcja 6). |

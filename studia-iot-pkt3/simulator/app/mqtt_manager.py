@@ -108,8 +108,7 @@ class MqttManager:
 
         # Ostatnia wola (LWT): broker sam opublikuje "offline", gdy czujnik zniknie bez pożegnania.
         if s.get("status_topic"):
-            client.will_set(s["status_topic"], json.dumps({"sensor_id": s.get("sensor_id"), "state": "offline"}),
-                            qos=1, retain=True)
+            client.will_set(s["status_topic"], "offline", qos=1, retain=True)   # docs/02 § 5: state = online/offline
 
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect
@@ -223,9 +222,7 @@ class MqttManager:
             return
         try:
             if was == "connected" and self.settings.get("status_topic"):
-                client.publish(self.settings["status_topic"],
-                               json.dumps({"sensor_id": self.settings.get("sensor_id"), "state": "offline"}),
-                               qos=1, retain=True).wait_for_publish(2)
+                client.publish(self.settings["status_topic"], "offline", qos=1, retain=True).wait_for_publish(2)
         except Exception:
             pass
         client.disconnect()
@@ -251,8 +248,7 @@ class MqttManager:
             self.log.add("ok", f"Połączono (CONNACK: {reason_code})")
             s = self.settings
             if s.get("status_topic"):
-                self.publish(s["status_topic"], {"sensor_id": s.get("sensor_id"), "state": "online"},
-                             qos=1, retain=True, kind="status")
+                self.publish(s["status_topic"], "online", qos=1, retain=True, kind="status")
             if s.get("command_topic"):
                 self.subscribe(s["command_topic"], qos=1)
         self._connack.set()
@@ -331,7 +327,7 @@ class MqttManager:
         data = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
         info = {"topic": topic, "qos": qos, "kind": kind}
         props = Properties(PacketTypes.PUBLISH)
-        props.ContentType = "application/json"
+        props.ContentType = "application/json" if data[:1] in "{[" else "text/plain"
         result = client.publish(topic, data, qos=qos, retain=retain, properties=props)
         if result.rc != mqtt.MQTT_ERR_SUCCESS:
             msg = f"Publikacja nieudana: {mqtt.error_string(result.rc)}"
