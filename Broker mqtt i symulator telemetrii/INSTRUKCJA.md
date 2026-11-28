@@ -73,7 +73,7 @@ Docker Desktop uruchamia kontenery w maszynie wirtualnej, więc ruchu symulator 
    *(Na innym komputerze: `sudo pacman -S wireshark-qt && sudo usermod -aG wireshark $USER`, następnie wyloguj się i zaloguj ponownie.)*
 3. Przejdź do katalogu projektu:
    ```bash
-   cd ~/Documents/studia-iot-pkt3
+   cd "<repozytorium>/Broker mqtt i symulator telemetrii"
    ```
 4. **Ustaw hasła.** W repozytorium nie ma żadnych haseł, wszystkie są w pliku `.env`, który jest w `.gitignore`:
    ```bash

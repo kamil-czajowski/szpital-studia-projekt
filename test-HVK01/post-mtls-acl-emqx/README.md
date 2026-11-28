@@ -1,8 +1,8 @@
 # HVK-01, wariant „po” – powtórzenie na EMQX (issue #29)
 
-Powtórzenie testu z [`../post-mtls-acl/`](../post-mtls-acl/) (Mosquitto 2.1.2, 22.11.2026) na wspólnym brokerze projektu: **EMQX 5.8.6** z laboratorium [`studia-iot-pkt3/`](../../studia-iot-pkt3/). Te same tożsamości, temat i kolejność publikacji; dodatkowo próba połączenia **bez certyfikatu klienta**, której nie było w wersji na Mosquitto.
+Powtórzenie testu z [`../post-mtls-acl/`](../post-mtls-acl/) (Mosquitto 2.1.2, 22.11.2026) na wspólnym brokerze projektu: **EMQX 5.8.6** z laboratorium [`Broker mqtt i symulator telemetrii/`](../../Broker%20mqtt%20i%20symulator%20telemetrii/). Te same tożsamości, temat i kolejność publikacji; dodatkowo próba połączenia **bez certyfikatu klienta**, której nie było w wersji na Mosquitto.
 
-Wykonanie: 28.11.2026 r., Docker Desktop (macOS), skrypt [`studia-iot-pkt3/scripts/hvk01-post.sh`](../../studia-iot-pkt3/scripts/hvk01-post.sh). Klienci `mosquitto_pub`/`mosquitto_sub` w kontenerze `mqtt-cli`, ruch przechwycony przez kontener `sniffer` w przestrzeni sieciowej brokera.
+Wykonanie: 28.11.2026 r., Docker Desktop (macOS), skrypt [`Broker mqtt i symulator telemetrii/scripts/hvk01-post.sh`](../../Broker%20mqtt%20i%20symulator%20telemetrii/scripts/hvk01-post.sh). Klienci `mosquitto_pub`/`mosquitto_sub` w kontenerze `mqtt-cli`, ruch przechwycony przez kontener `sniffer` w przestrzeni sieciowej brokera.
 
 ## Konfiguracja brokera
 
@@ -12,7 +12,7 @@ Wykonanie: 28.11.2026 r., Docker Desktop (macOS), skrypt [`studia-iot-pkt3/scrip
 | Uwierzytelnienie | mTLS: `verify = verify_peer`, `fail_if_no_peer_cert = true`, `enable_authn = false` (certyfikat zamiast hasła) |
 | Tożsamość | `mqtt.peer_cert_as_username = cn` – login = CN certyfikatu, login z CONNECT jest ignorowany |
 | PKI | Root CA (offline, klucz niemontowany) → Issuing CA → certyfikaty brokera i klientów |
-| ACL | [`emqx/acl.conf`](../../studia-iot-pkt3/emqx/acl.conf): `gw-hvk-01` publikuje we własnej gałęzi `smartmed/hvk/+/gw-hvk-01/{tele,evt,ack}/#` i `state` (docs/02 § 6), `monitor-01` subskrybuje `smartmed/hvk/or3/+/tele/#`, reszta `deny` (`no_match = deny`) |
+| ACL | [`emqx/acl.conf`](../../Broker%20mqtt%20i%20symulator%20telemetrii/emqx/acl.conf): `gw-hvk-01` publikuje we własnej gałęzi `smartmed/hvk/+/gw-hvk-01/{tele,evt,ack}/#` i `state` (docs/02 § 6), `monitor-01` subskrybuje `smartmed/hvk/or3/+/tele/#`, reszta `deny` (`no_match = deny`) |
 
 ## Przebieg
 
