@@ -1,6 +1,7 @@
-"""Obsługa połączenia MQTT (paho-mqtt 2.x, protokół MQTT 5) - jawnie lub przez TLS."""
+"""Obsługa połączenia MQTT (paho-mqtt 2.x, protokół MQTT 5) - jawnie lub przez TLS/mTLS."""
 import json
 import os
+import re
 import ssl
 import threading
 import time
@@ -16,6 +17,25 @@ TLS_VERSIONS = {
     "1.2": (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_2),
     "1.3": (ssl.TLSVersion.TLSv1_3, ssl.TLSVersion.TLSv1_3),
 }
+
+
+CERT_DIR = os.getenv("MQTT_CLIENT_CERT_DIR", "/certs/clients")
+CN_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def client_cert_paths(cn: str) -> tuple[str, str]:
+    """Ścieżki certyfikatu i klucza klienta o danym CN (bez wychodzenia poza CERT_DIR)."""
+    if not CN_RE.match(cn):
+        raise ValueError(f"Niedozwolona nazwa certyfikatu klienta: {cn!r}")
+    return os.path.join(CERT_DIR, f"{cn}.crt"), os.path.join(CERT_DIR, f"{cn}.key")
+
+
+def available_client_certs() -> list[str]:
+    try:
+        names = sorted(f[:-4] for f in os.listdir(CERT_DIR) if f.endswith(".crt"))
+    except OSError:
+        return []
+    return [n for n in names if CN_RE.match(n) and os.path.isfile(os.path.join(CERT_DIR, f"{n}.key"))]
 
 
 class EventLog:
@@ -67,7 +87,11 @@ class MqttManager:
     def connect(self, s: dict) -> dict:
         self.disconnect(quiet=True)
         self.settings = dict(s)
-        mode = "TLS" if s["tls"] else "bez szyfrowania"
+        if s["tls"]:
+            cert = s.get("client_cert") or ""
+            mode = f"mTLS, certyfikat CN={cert}" if cert else "TLS bez certyfikatu klienta"
+        else:
+            mode = "bez szyfrowania"
         self.log.add("info", f"Łączenie z {s['host']}:{s['port']} ({mode}) jako '{s['username'] or '(anonim)'}'"
                              f", client_id='{s['client_id']}'")
 
@@ -77,7 +101,10 @@ class MqttManager:
             client.username_pw_set(s["username"], s["password"] or None)
 
         if s["tls"]:
-            client.tls_set_context(self._build_tls_context(s))
+            try:
+                client.tls_set_context(self._build_tls_context(s))
+            except (OSError, ValueError, ssl.SSLError) as e:
+                return self._fail(f"Błąd konfiguracji TLS: {e}", None)
 
         # Ostatnia wola (LWT): broker sam opublikuje "offline", gdy czujnik zniknie bez pożegnania.
         if s.get("status_topic"):
@@ -102,7 +129,10 @@ class MqttManager:
         except ssl.SSLCertVerificationError as e:
             return self._fail(f"Błąd weryfikacji certyfikatu TLS: {e.verify_message}", str(e))
         except ssl.SSLError as e:
-            return self._fail(f"Błąd TLS: {e.reason or e}", str(e))
+            detail = str(e)
+            if not s.get("client_cert"):
+                detail += " | Broker wymaga certyfikatu klienta (mTLS) - wybierz certyfikat w panelu."
+            return self._fail(f"Błąd TLS: {e.reason or e}", detail)
         except (OSError, ValueError) as e:
             return self._fail(f"Nie można połączyć z {s['host']}:{s['port']}: {e}", None)
 
@@ -112,7 +142,11 @@ class MqttManager:
 
         if not self._connack.wait(8):
             self.disconnect(quiet=True)
-            return self._fail("Brak odpowiedzi CONNACK od brokera (timeout)", None)
+            hint = None
+            if s["tls"] and not s.get("client_cert"):
+                hint = ("Broker wymaga certyfikatu klienta (mTLS). W TLS 1.3 odrzuca go dopiero po "
+                        "uścisku dłoni (alert certificate_required), dlatego klient nie dostaje CONNACK.")
+            return self._fail("Brak odpowiedzi CONNACK od brokera (timeout)", hint)
         ok, msg = self._connack_result
         if not ok:
             with self._lock:
@@ -135,6 +169,12 @@ class MqttManager:
         else:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
+        # mTLS: certyfikat klienta (CN = login na brokerze). Plik .crt zawiera też Issuing CA.
+        if s.get("client_cert"):
+            crt, key = client_cert_paths(s["client_cert"])
+            if not (os.path.isfile(crt) and os.path.isfile(key)):
+                raise ValueError(f"Brak certyfikatu klienta {crt} lub klucza {key}")
+            ctx.load_cert_chain(certfile=crt, keyfile=key)
         # Opcjonalnie: zapis kluczy sesji TLS, aby Wireshark mógł odszyfrować ruch (demonstracja).
         keylog = os.getenv("TLS_KEYLOG_FILE")
         if keylog:
@@ -155,6 +195,7 @@ class MqttManager:
             "subject": subject or "(certyfikat niezweryfikowany)",
             "issuer": issuer or "-",
             "not_after": cert.get("notAfter"),
+            "client_cert": f"CN={self.settings['client_cert']}" if self.settings.get("client_cert") else "brak",
         }
         self.log.add("ok", f"Uścisk dłoni TLS zakończony: {sock.version()}, {cipher[0] if cipher else '?'}",
                      f"serwer: {subject or '?'} | wystawca: {issuer or '?'}")
@@ -334,6 +375,7 @@ class MqttManager:
                 "port": s.get("port"),
                 "tls": bool(s.get("tls")),
                 "username": s.get("username"),
+                "client_cert": s.get("client_cert") if s.get("tls") else None,
                 "client_id": s.get("client_id"),
                 "tls_info": self.tls_info,
                 "subscriptions": list(self._subscriptions),

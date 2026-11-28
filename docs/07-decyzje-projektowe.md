@@ -19,7 +19,7 @@
 ## ADR-03. mTLS z prywatnym PKI; tożsamość = ID z inwentaryzacji
 
 - **Kontekst:** scenariusz wymaga mTLS. Hasła współdzielone przez bramy (S-02) uniemożliwiają rozliczalność i najmniejsze uprawnienia.
-- **Decyzja:** dwupoziomowe PKI – Root CA offline (klucz w sejfie) i Issuing CA w Z3. Każde urządzenie i usługa dostaje własny certyfikat klienta; **CN = identyfikator z inwentaryzacji** (np. `gw-hvk-01`), a Mosquitto mapuje CN na nazwę użytkownika (`use_identity_as_username`). Odwołanie przez CRL.
+- **Decyzja:** dwupoziomowe PKI – Root CA offline (klucz w sejfie) i Issuing CA w Z3. Każde urządzenie i usługa dostaje własny certyfikat klienta; **CN = identyfikator z inwentaryzacji** (np. `gw-hvk-01`), a EMQX mapuje CN na nazwę użytkownika (`mqtt.peer_cert_as_username = cn`). Na porcie 8883 certyfikat zastępuje hasło (`verify_peer`, `fail_if_no_peer_cert`), port 1883 jest zamknięty. Odwołanie przez CRL.
 - **Alternatywy:** TLS jednostronny + login/hasło; PSK-TLS; publiczne CA.
 - **Konsekwencje:** ACL można pisać wzorcami na podstawie CN; urządzenie skradzione z korytarza wyłączamy jednym wpisem w CRL. Trzeba zarządzać cyklem życia certyfikatów i synchronizacją czasu (NTP staje się aktywem K2).
 
@@ -73,3 +73,10 @@
 - **Decyzja:** w każdej strefie K1 moduł GSM (HVK-10, GAZ-09, ZAS-06). Dostaje alarmy stykami z wyjść przekaźnikowych paneli i sterowników (przewidzianych przez producenta – bez ingerencji w wyrób medyczny) i wysyła SMS oraz połączenie głosowe do stałej listy dyżurnych DT. Kanał C-14: bez IP i bez wpięcia w LAN strefy, tylko wychodzący, przychodzące SMS i połączenia ignorowane, konfiguracja tylko lokalnie; dual-SIM (2 operatorów), codzienny SMS testowy, zasilanie z UPS + akumulator.
 - **Alternatywy:** (a) router LTE z VPN wpięty w sieć strefy – odrzucony: nowy kanał IP do strefy SL-T 4, czyli powtórka GAZ-08; (b) zapasowe łącze LTE na FW-1 – podnosi dostępność VPN i API dostawcy, ale nie pomaga przy awarii sieci OT; (c) wykorzystanie modemu dostawcy GAZ-08 – odrzucone: obce urządzenie o nieznanej konfiguracji.
 - **Konsekwencje:** alarm wychodzi nawet przy całkowitej awarii sieci OT, a z sieci GSM nie ma drogi do strefy, więc SL-T 4 nie spada. Zagłuszenie GSM odbiera tylko zapas (podstawowa ścieżka działa), fałszywy SMS kończy się sprawdzeniem na miejscu. Świadome odstępstwo od Purdue: P-05 w [03](03-model-purdue.md#3-zasada-komunikacji-i-odstępstwa).
+
+## ADR-12. Broker EMQX dla całego projektu
+
+- **Kontekst:** etap 3 powstał na EMQX (logowanie hasłem, TLS jednostronny), a test HVK-01 z etapu 4 na Mosquitto (mTLS); dokumentacja zakładała Mosquitto. Etapy 3 i 4 muszą działać w jednym środowisku (issue #29).
+- **Decyzja:** jeden broker – **EMQX 5.8** – z konfiguracją z ADR-03: 8883 z mTLS, CN certyfikatu = login (`peer_cert_as_username = cn`), PKI Root CA offline + Issuing CA, port 1883 zamknięty (otwierany w labie tylko do dowodu „przed” w Wiresharku). ACL w składni EMQX (`acl.conf`) wg macierzy z [02 § 6](02-przeplywy-danych-dfd.md#6-macierz-uprawnień-mqtt-projekt-pod-etap-3). Laboratorium: [`studia-iot-pkt3/`](../studia-iot-pkt3/README.md); wariant „po” testu HVK-01 powtórzony na EMQX: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md).
+- **Alternatywy:** Mosquitto – prostszy i lżejszy, ale bez wbudowanego klastra (OT-01 to klaster 2 węzłów) i bez panelu ze statystykami ACL; wymagałby przepisania laboratorium etapu 3.
+- **Konsekwencje:** natywny klaster dla OT-01 i panel administracyjny, który trzeba chronić (HTTPS, dostęp tylko z Z4). Logi odmów mają inną postać niż w Mosquitto: `authorization_permission_denied` zamiast `Denied PUBLISH`. Pierwszy wariant testu HVK-01 (przed zabezpieczeniami, Mosquitto 1883) zostaje jako zapis historyczny.

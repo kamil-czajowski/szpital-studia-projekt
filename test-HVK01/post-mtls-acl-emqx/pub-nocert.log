@@ -1,0 +1,4 @@
+Client gw-hvk-01-nocert sending CONNECT
+Error: The connection was lost
+OpenSSL Error while trying to get the error[0]: error:0A00045C:SSL routines::tlsv13 alert certificate required
+

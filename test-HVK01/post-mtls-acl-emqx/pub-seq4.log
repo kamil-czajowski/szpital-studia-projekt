@@ -1,0 +1,5 @@
+Client gw-hvk-01 sending CONNECT
+Client gw-hvk-01 received CONNACK (0)
+Client gw-hvk-01 sending PUBLISH (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+Client gw-hvk-01 received PUBACK (Mid: 1, RC:0)
+Client gw-hvk-01 sending DISCONNECT

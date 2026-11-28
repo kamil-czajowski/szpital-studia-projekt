@@ -1,67 +1,123 @@
 #!/usr/bin/env bash
-# Generuje własne CA oraz certyfikat serwera (brokera EMQX) do połączeń MQTT/TLS.
+# Dwupoziomowe PKI laboratorium (Root CA offline + Issuing CA) oraz certyfikaty
+# serwera (brokera EMQX) i klientów MQTT do mTLS. Zgodne z ADR-03 (docs/07).
 #
-#   ca.key      - klucz prywatny urzędu certyfikacji (CA)  -> NIGDY nie udostępniamy
-#   ca.crt      - certyfikat CA (publiczny)                -> dostają go klienci, by ufać brokerowi
-#   server.key  - klucz prywatny serwera (brokera)         -> tylko broker
-#   server.csr  - żądanie podpisania certyfikatu (CSR)
-#   server.crt  - certyfikat serwera podpisany przez CA    -> broker przedstawia go klientom
+#   certs/root-ca.key      - klucz Root CA          -> OFFLINE: nigdzie nie montowany; po wygenerowaniu
+#                                                       można go przenieść na nośnik w sejfie
+#   certs/ca.crt           - certyfikat Root CA     -> kotwica zaufania: dostają go klienci i broker
+#   certs/issuing-ca.key   - klucz Issuing CA       -> podpisuje certyfikaty serwera i urządzeń (Z3)
+#   certs/issuing-ca.crt   - certyfikat Issuing CA  (podpisany przez Root CA)
+#   certs/ca-chain.crt     - Issuing CA + Root CA   -> broker weryfikuje nim certyfikaty klientów
+#   certs/server.key/.crt  - broker; server.crt zawiera też Issuing CA (pełny łańcuch)
+#   certs/clients/<CN>.key/.crt - certyfikat klienta; CN = login MQTT (peer_cert_as_username = cn)
 #
-# Użycie:  ./scripts/generate-certs.sh            (nie nadpisze istniejących plików)
-#          FORCE=1 ./scripts/generate-certs.sh    (wygeneruje wszystko od nowa)
+# Użycie:  ./scripts/generate-certs.sh                 (nie nadpisze istniejącego PKI;
+#                                                       dogeneruje brakujące certyfikaty klientów)
+#          FORCE=1 ./scripts/generate-certs.sh         (całe PKI od nowa)
 #          EXTRA_SAN="IP:192.168.1.50" ./scripts/generate-certs.sh   (dodatkowe nazwy brokera)
+#          CLIENTS="czujnik_cisnienia nowe-urzadzenie" ./scripts/generate-certs.sh
 set -euo pipefail
 
 CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
-DAYS_CA=3650
-DAYS_SERVER=825
-mkdir -p "$CERT_DIR"
+DAYS_ROOT=7300
+DAYS_ISSUING=3650
+DAYS_LEAF=825
+# Konta etapu 3 oraz tożsamości testu HVK-01 z etapu 4 (docs/02 § 6, test-HVK01/)
+CLIENTS="${CLIENTS:-czujnik_cisnienia scada_panel gw-hvk-01 monitor-01 test-injector-01}"
+SUBJ="/C=PL/O=Smart-Med Lab"
+mkdir -p "$CERT_DIR/clients"
 cd "$CERT_DIR"
 
-if [[ -f ca.crt && -f server.crt && "${FORCE:-0}" != "1" ]]; then
-  echo "Certyfikaty już istnieją w $CERT_DIR (użyj FORCE=1, aby wygenerować ponownie)."
-  exit 0
+if [[ "${FORCE:-0}" == "1" ]]; then
+  rm -f root-ca.* issuing-ca.* ca.crt ca.srl ca-chain.crt server.* clients/*
 fi
 
-# Nazwy, pod którymi klienci łączą się z brokerem. Klient TLS sprawdza, czy nazwa hosta,
-# z którym się łączy, znajduje się w polu subjectAltName certyfikatu serwera.
-#   emqx                 - nazwa usługi w sieci docker compose (symulator, CLI)
-#   localhost/127.0.0.1  - połączenia z hosta przez opublikowany port
-SAN="DNS:emqx,DNS:emqx-broker,DNS:localhost,DNS:host.docker.internal,IP:127.0.0.1"
-[[ -n "${EXTRA_SAN:-}" ]] && SAN="$SAN,$EXTRA_SAN"
+# ------------------------------------------------------------------ PKI (Root + Issuing)
+if [[ -f ca.crt && -f issuing-ca.crt && -f server.crt ]]; then
+  echo "PKI już istnieje w $CERT_DIR (FORCE=1 generuje od nowa). Sprawdzam certyfikaty klientów."
+else
+  if [[ -f ca.crt && ! -f issuing-ca.crt ]]; then
+    echo "BŁĄD: certs/ zawiera stare jednopoziomowe CA. Uruchom: FORCE=1 $0" >&2
+    exit 1
+  fi
+  # Nazwy, pod którymi klienci łączą się z brokerem (sprawdzane z subjectAltName).
+  #   emqx / emqx-broker   - nazwy w sieci docker compose (symulator, mqtt-cli)
+  #   localhost/127.0.0.1  - połączenia z hosta przez opublikowany port
+  SAN="DNS:emqx,DNS:emqx-broker,DNS:localhost,DNS:host.docker.internal,IP:127.0.0.1"
+  [[ -n "${EXTRA_SAN:-}" ]] && SAN="$SAN,$EXTRA_SAN"
 
-echo "==> 1/3 Urząd certyfikacji (CA): klucz RSA 4096 + certyfikat samopodpisany"
-openssl genrsa -out ca.key 4096
-openssl req -x509 -new -sha256 -key ca.key -days "$DAYS_CA" -out ca.crt \
-  -subj "/C=PL/O=Studia IoT Lab/CN=Studia IoT Lab Root CA" \
-  -addext "basicConstraints=critical,CA:TRUE" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign"
+  echo "==> 1/3 Root CA (offline): EC P-384, certyfikat samopodpisany"
+  openssl ecparam -name secp384r1 -genkey -noout -out root-ca.key
+  openssl req -x509 -new -sha384 -key root-ca.key -days "$DAYS_ROOT" -out ca.crt \
+    -subj "$SUBJ/CN=Smart-Med Lab Root CA" \
+    -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -addext "subjectKeyIdentifier=hash"
 
-echo "==> 2/3 Klucz prywatny serwera (RSA 2048) + żądanie podpisu (CSR)"
-openssl genrsa -out server.key 2048
-openssl req -new -sha256 -key server.key -out server.csr \
-  -subj "/C=PL/O=Studia IoT Lab/CN=emqx"
+  echo "==> 2/3 Issuing CA: EC P-256, podpisany przez Root CA (pathlen:0 - nie wystawi kolejnego CA)"
+  openssl ecparam -name prime256v1 -genkey -noout -out issuing-ca.key
+  openssl req -new -sha256 -key issuing-ca.key -out issuing-ca.csr \
+    -subj "$SUBJ/CN=Smart-Med Lab Issuing CA Z3"
+  cat > issuing-ca.ext <<EXT
+basicConstraints=critical,CA:TRUE,pathlen:0
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
+EXT
+  openssl x509 -req -sha384 -in issuing-ca.csr -CA ca.crt -CAkey root-ca.key -CAcreateserial \
+    -days "$DAYS_ISSUING" -extfile issuing-ca.ext -out issuing-ca.crt
+  rm -f issuing-ca.csr issuing-ca.ext
+  cat issuing-ca.crt ca.crt > ca-chain.crt
 
-echo "==> 3/3 Podpisanie certyfikatu serwera przez CA (SAN: $SAN)"
-cat > server.ext <<EXT
+  echo "==> 3/3 Certyfikat serwera (brokera) z Issuing CA (SAN: $SAN)"
+  openssl ecparam -name prime256v1 -genkey -noout -out server.key
+  openssl req -new -sha256 -key server.key -out server.csr -subj "$SUBJ/CN=emqx"
+  cat > server.ext <<EXT
 basicConstraints=critical,CA:FALSE
-keyUsage=critical,digitalSignature,keyEncipherment
+keyUsage=critical,digitalSignature
 extendedKeyUsage=serverAuth
 subjectAltName=$SAN
+authorityKeyIdentifier=keyid
 EXT
-openssl x509 -req -sha256 -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
-  -days "$DAYS_SERVER" -extfile server.ext -out server.crt
-rm -f server.ext
+  openssl x509 -req -sha256 -in server.csr -CA issuing-ca.crt -CAkey issuing-ca.key -CAcreateserial \
+    -days "$DAYS_LEAF" -extfile server.ext -out server.leaf.crt
+  cat server.leaf.crt issuing-ca.crt > server.crt   # broker wysyła pełny łańcuch
+  rm -f server.csr server.ext server.leaf.crt
+fi
 
-# Broker w kontenerze działa jako użytkownik "emqx" (UID 1000) - musi móc odczytać klucz serwera.
-chmod 600 ca.key
-chmod 644 ca.crt server.crt server.key
+# ------------------------------------------------------------------ certyfikaty klientów
+for CN in $CLIENTS; do
+  [[ "$CN" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "BŁĄD: niedozwolony CN '$CN'" >&2; exit 1; }
+  [[ -f "clients/$CN.crt" ]] && continue
+  echo "==> Certyfikat klienta CN=$CN"
+  openssl ecparam -name prime256v1 -genkey -noout -out "clients/$CN.key"
+  openssl req -new -sha256 -key "clients/$CN.key" -out "clients/$CN.csr" -subj "$SUBJ/CN=$CN"
+  cat > "clients/$CN.ext" <<EXT
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=clientAuth
+authorityKeyIdentifier=keyid
+EXT
+  openssl x509 -req -sha256 -in "clients/$CN.csr" -CA issuing-ca.crt -CAkey issuing-ca.key \
+    -CAcreateserial -days "$DAYS_LEAF" -extfile "clients/$CN.ext" -out "clients/$CN.leaf.crt"
+  cat "clients/$CN.leaf.crt" issuing-ca.crt > "clients/$CN.crt"
+  rm -f "clients/$CN.csr" "clients/$CN.ext" "clients/$CN.leaf.crt"
+done
+
+# Klucze CA tylko dla właściciela. Broker (UID 1000 "emqx") i symulator (UID 1000 "sim")
+# czytają swoje klucze z montowania, dlatego w labie klucze serwera i klientów są 644.
+# W środowisku docelowym każdy klucz leży tylko na swoim urządzeniu (ESP32-S3: szyfrowany flash).
+chmod 600 root-ca.key issuing-ca.key
+chmod 644 ca.crt issuing-ca.crt ca-chain.crt server.crt server.key clients/*
 
 echo
-echo "==> Weryfikacja łańcucha:"
-openssl verify -CAfile ca.crt server.crt
+echo "==> Weryfikacja łańcuchów:"
+openssl verify -CAfile ca.crt -untrusted issuing-ca.crt server.crt
+for CN in $CLIENTS; do
+  openssl verify -CAfile ca.crt -untrusted issuing-ca.crt "clients/$CN.crt"
+done
 echo
 openssl x509 -in server.crt -noout -subject -issuer -dates -ext subjectAltName
 echo
-echo "Gotowe. Pliki w: $CERT_DIR"
-ls -l "$CERT_DIR"
+echo "Gotowe. Root CA: certs/root-ca.key nie jest montowany do żadnego kontenera -"
+echo "w środowisku docelowym przechowuj go offline (ADR-03)."

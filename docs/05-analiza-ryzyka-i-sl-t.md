@@ -153,7 +153,7 @@ Większość komponentów nie osiąga sama SL 4 (SL-C – capability). Poziom os
 |---|:-:|---|---|
 | Sterowniki BACnet/Modbus (HVK-05/06, GAZ-04, ZAS-01) | 1 | Uwierzytelnienia i autoryzacji | Izolacja w strefie, brama z białą listą obiektów i funkcji, DPI na FW-2, kanał C-09 domyślnie zamknięty |
 | ESP32 (stan obecny) | 1 | Ochrony klucza i firmware | ESP32-S3: secure boot v2, szyfrowanie flash, klucz w peryferium DS; plomba obudowy; Ethernet zamiast Wi-Fi |
-| Mosquitto | 2 | MFA, limitów per klient, odporności na DoS | FW-2 z limitem połączeń, klaster 2 węzłów, monitoring IDS i SIEM |
+| EMQX (broker) | 2 | MFA dla panelu administracyjnego, odporności na DoS | FW-2 z limitem połączeń, limity per klient w EMQX, klaster 2 węzłów, monitoring IDS i SIEM |
 | Node-RED | 1–2 | MFA i podwójnego zatwierdzania | Reverse proxy z MFA, logika zatwierdzeń w flow, wyłączone węzły `exec`, flow w repozytorium |
 | Panele sal (HVK-07) | 1 | Uwierzytelnienia operatora | PIN/karta, zakres zmian ograniczony w sterowniku; zmiana kierunku ciśnienia tylko przez OT-02 z podwójnym zatwierdzeniem |
 | Moduły alarmowe GSM (HVK-10, GAZ-09, ZAS-06) | 1 | Zabezpieczenia konfiguracji zdalnej (typowo SMS z hasłem) i integralności SMS | Brak połączenia z LAN strefy – alarm tylko stykami; zdalna konfiguracja wyłączona, SIM bez transmisji danych; zagłuszenie odbiera tylko zapas (podstawowa ścieżka i panele lokalne działają), a fałszywy SMS kończy się sprawdzeniem alarmu na miejscu |

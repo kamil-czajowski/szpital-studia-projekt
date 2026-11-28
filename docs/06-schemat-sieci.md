@@ -225,7 +225,7 @@ Dodatkowo na FW-2: limit nowych połączeń do TCP 8883 na źródło (ochrona br
 |---|---|
 | VLAN strefy | Osobna sieć Docker (`internal: true` dla stref OT) |
 | FW-2 | Kontener z nftables/iptables podłączony do sieci stref, z regułami z § 3 |
-| OT-01 broker | `eclipse-mosquitto` (najpierw 1883 – stan obecny, potem 8883 z mTLS i ACL) |
+| OT-01 broker | `emqx/emqx:5.8.6` (1883 tylko do dowodu „przed”, docelowo 8883 z mTLS i ACL) – gotowe w [`studia-iot-pkt3/`](../studia-iot-pkt3/README.md) |
 | OT-02 Node-RED | `nodered/node-red` z `adminAuth` |
 | OT-03 historian | `influxdb` |
 | Bramy i czujniki | Symulatory w Pythonie (`paho-mqtt`) publikujące telemetrię wg przestrzeni tematów z [02](02-przeplywy-danych-dfd.md#5-przestrzeń-tematów-mqtt) |

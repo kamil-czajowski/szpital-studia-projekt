@@ -26,11 +26,11 @@
     <div class="segmented" role="radiogroup" aria-label="Tryb transmisji">
       <button type="button" class="seg" data-mode="plain" role="radio">
         <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
-        <span><b>Bez szyfrowania</b><small>MQTT · port 1883</small></span>
+        <span><b>Bez szyfrowania</b><small>MQTT · port 1883 · tylko dowód „przed”</small></span>
       </button>
       <button type="button" class="seg" data-mode="tls" role="radio">
         <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-        <span><b>Szyfrowane TLS</b><small>MQTTS · port 8883</small></span>
+        <span><b>Szyfrowane mTLS</b><small>MQTTS · port 8883 · certyfikat klienta</small></span>
       </button>
     </div>
     <p class="hint" id="modeHint"></p>
@@ -52,6 +52,9 @@
       </div>
       <label class="check"><input type="checkbox" id="verify"> Weryfikuj certyfikat brokera (zaufane CA + nazwa hosta)</label>
       <label>Plik certyfikatu CA (w kontenerze)<input id="caFile" autocomplete="off"></label>
+      <label>Certyfikat klienta (mTLS) – CN staje się loginem na brokerze
+        <select id="clientCert"></select>
+      </label>
     </div>
 
     <div class="row">
@@ -59,7 +62,9 @@
         <select id="account">
           <option value="czujnik">czujnik_cisnienia (urządzenie)</option>
           <option value="scada">scada_panel (SCADA)</option>
-          <option value="bad">czujnik_cisnienia + błędne hasło</option>
+          <option value="injector">test-injector-01 (ważny certyfikat, brak praw w ACL)</option>
+          <option value="nocert">czujnik_cisnienia bez certyfikatu klienta (mTLS: odrzucenie)</option>
+          <option value="bad">czujnik_cisnienia + błędne hasło (1883)</option>
           <option value="anon">anonimowo (bez loginu)</option>
           <option value="custom">własne…</option>
         </select>

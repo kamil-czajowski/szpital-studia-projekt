@@ -117,7 +117,7 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **KD-01** | Kontrolery kontroli dostępu | 12 | L1 | Z9 | TCP (protokół producenta), OSDP v2 (RS-485) do czytników | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
 | **KD-02** | Kontaktrony drzwi pomieszczeń krytycznych | 6 | L0 | Z9 | Wejście cyfrowe → KD-01 (równolegle MON-01) | 1 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
 | **KD-03** | Serwer kontroli dostępu | 1 | L2 | Z9 | HTTPS 443, MQTT/TLS 8883 (wyjście do OT-01) | 3 | 3 | 2 | 1 | 🟠 K2 | ≤ 4 h |
-| **OT-01** | Broker MQTT (Mosquitto) – klaster 2 węzłów | 2 | L2 | Z3 | MQTT/TLS 8883 (mTLS); obecnie MQTT 1883 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
+| **OT-01** | Broker MQTT (EMQX) – klaster 2 węzłów | 2 | L2 | Z3 | MQTT/TLS 8883 (mTLS); obecnie MQTT 1883 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **OT-02** | Node-RED – integracja, logika BMS, dashboard operatora | 1 (+1 rezerwowy) | L2 | Z3 | HTTPS 1880 (edytor), MQTT/TLS 8883, HTTPS 8086 do OT-03 | 2 | 3 | 3 | 3 | 🔴 K1 | ≤ 15 min |
 | **OT-03** | Historian szeregów czasowych (InfluxDB) | 1 | L2 | Z3 | HTTPS 8086 | 2 | 3 | 2 | 1 | 🟠 K2 | ≤ 24 h |
 | **OT-04** | PKI OT – Root CA (offline) i Issuing CA | 2 | L2 | Z3 | Offline / HTTP 80 (publikacja CRL) | 3 | 3 | 2 | 3 | 🔴 K1 | ≤ 24 h (wydawanie) |
@@ -176,7 +176,7 @@ Oznaczenia: C/I/A/S wg § 3; Purdue wg [03-model-purdue.md](03-model-purdue.md);
 | **KD-01** | Kontrolery kontroli dostępu | 12 | 192.168.10.111–.122 | 10.90.0.21–.32 | 00:00:5E:00:53:B1–BC |
 | **KD-02** | Kontaktrony drzwi pomieszczeń krytycznych | 6 | — (wejście cyfrowe KD-01) | — | — |
 | **KD-03** | Serwer kontroli dostępu | 1 | 192.168.10.110 | 10.90.0.10 | 00:00:5E:00:53:B0 |
-| **OT-01** | Broker MQTT (Mosquitto) – klaster 2 węzłów | 2 | 192.168.10.10–.11 | VIP 10.30.0.10; węzły .11, .12 | 00:00:5E:00:53:30–31 |
+| **OT-01** | Broker MQTT (EMQX) – klaster 2 węzłów | 2 | 192.168.10.10–.11 | VIP 10.30.0.10; węzły .11, .12 | 00:00:5E:00:53:30–31 |
 | **OT-02** | Node-RED – integracja, logika BMS, dashboard operatora | 1 (+1 rezerwowy) | 192.168.10.12 | 10.30.0.20 (rezerwa przejmuje adres) | 00:00:5E:00:53:32; rezerwa :33 |
 | **OT-03** | Historian szeregów czasowych (InfluxDB) | 1 | 192.168.10.13 | 10.30.0.30 | 00:00:5E:00:53:34 |
 | **OT-04** | PKI OT – Root CA (offline) i Issuing CA | 2 | — (nie istnieje) | Issuing CA 10.30.0.40; Root CA offline, bez sieci | 00:00:5E:00:53:35 (Issuing CA) |

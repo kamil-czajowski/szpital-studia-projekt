@@ -1,12 +1,16 @@
 # Etap 3 - bezpieczeństwo komunikacji MQTT
-#   emqx       - broker MQTT (1883 jawnie, 8883 TLS, 18083 panel WWW)
+#   emqx       - broker MQTT (8883 mTLS; 1883 jawnie tylko dla dowodu „przed”; 18083 panel WWW)
 #   simulator  - symulator czujnika ciśnienia z panelem WWW (http://localhost:8000)
 #   sniffer    - tcpdump w przestrzeni sieciowej brokera -> podgląd ruchu w Wiresharku
 #   mqtt-cli   - klienci mosquitto_pub/sub do testów (np. jako scada_panel), profil "tools"
 #
 # Przed pierwszym uruchomieniem:
 #   1. cp .env.example .env   i ustaw w nim hasła
-#   2. ./scripts/generate-certs.sh
+#   2. ./scripts/generate-certs.sh   (Root CA + Issuing CA, certyfikaty brokera i klientów)
+#
+# Port 1883 jest domyślnie wyłączony. Dowód „przed” w Wiresharku:
+#   MQTT_PLAIN_ENABLE=true docker compose up -d    (potem bez zmiennej - znów wyłączony;
+#   całe "up -d", bo sniffer współdzieli sieć z brokerem i musi być odtworzony razem z nim)
 
 name: iot-etap3
 
@@ -24,17 +28,19 @@ services:
       EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?Ustaw EMQX_DASHBOARD_PASSWORD w pliku .env}
       SENSOR_PASSWORD: ${SENSOR_PASSWORD:?Ustaw SENSOR_PASSWORD w pliku .env}
       SCADA_PASSWORD: ${SCADA_PASSWORD:?Ustaw SCADA_PASSWORD w pliku .env}
+      # 1883 bez szyfrowania: domyślnie wyłączony (konfiguracja docelowa)
+      EMQX_LISTENERS__TCP__DEFAULT__ENABLE: ${MQTT_PLAIN_ENABLE:-false}
     ports:
-      - "1883:1883"     # MQTT bez szyfrowania
-      - "8883:8883"     # MQTT przez TLS
+      - "1883:1883"     # MQTT bez szyfrowania - nasłuch tylko przy MQTT_PLAIN_ENABLE=true
+      - "8883:8883"     # MQTT przez TLS z certyfikatem klienta (mTLS)
       - "18083:18083"   # EMQX Dashboard (admin / EMQX_DASHBOARD_PASSWORD)
     volumes:
       - ./emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro
       - ./emqx/acl.conf:/opt/emqx/etc/acl.conf:ro
       - ./emqx/init-users.sh:/opt/emqx/etc/init-users.sh:ro
       - type: bind
-        source: ./certs/ca.crt
-        target: /opt/emqx/etc/certs/iot/ca.crt
+        source: ./certs/ca-chain.crt      # Issuing CA + Root CA (weryfikacja klientów)
+        target: /opt/emqx/etc/certs/iot/ca-chain.crt
         read_only: true
         bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
       - type: bind
@@ -62,9 +68,10 @@ services:
     container_name: pressure-simulator
     environment:
       MQTT_HOST: emqx
-      MQTT_TLS: "false"            # domyślny tryb w panelu (można zmienić w UI)
+      MQTT_TLS: "true"             # domyślny tryb w panelu (1883 jest domyślnie wyłączony)
       MQTT_TLS_VERSION: "1.2"
       MQTT_CA_FILE: /certs/ca.crt
+      MQTT_CLIENT_CERT_DIR: /certs/clients   # <CN>.crt + <CN>.key dla mTLS
       MQTT_USERNAME: czujnik_cisnienia
       # hasła z .env - tylko do wstępnego wypełnienia formularza w panelu
       MQTT_PASSWORD: ${SENSOR_PASSWORD:?Ustaw SENSOR_PASSWORD w pliku .env}
@@ -81,6 +88,12 @@ services:
         target: /certs/ca.crt
         read_only: true
         bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      # certyfikaty klientów (CN = login) - w labie jeden katalog dla wszystkich tożsamości
+      - type: bind
+        source: ./certs/clients
+        target: /certs/clients
+        read_only: true
+        bind: {create_host_path: false}   # brak katalogu = błąd (najpierw scripts/generate-certs.sh)
       - ./captures:/captures
     depends_on:
       emqx:
@@ -106,6 +119,7 @@ services:
     entrypoint: []
     volumes:
       - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/clients:/certs/clients:ro   # certyfikaty klientów do testów (scripts/scada.sh, hvk01-post.sh)
     networks: [iot-net]
 
 networks:

@@ -215,7 +215,7 @@ Każdy komunikat ma znacznik czasu `ts` i licznik `seq` – pozwala to wykrywać
 
 ## 6. Macierz uprawnień MQTT (projekt pod etap 3)
 
-Zasada: **domyślnie brak uprawnień**; tożsamość klienta to CN certyfikatu (`use_identity_as_username`). Notacja `{a,b}` oznacza kilka reguł.
+Zasada: **domyślnie brak uprawnień**; tożsamość klienta to CN certyfikatu (EMQX: `mqtt.peer_cert_as_username = cn`, [ADR-12](07-decyzje-projektowe.md#adr-12-broker-emqx-dla-całego-projektu)). Notacja `{a,b}` oznacza kilka reguł.
 
 | Tożsamość (CN) | Publikacja | Subskrypcja | Uwagi |
 |---|---|---|---|
@@ -230,3 +230,28 @@ Zasada: **domyślnie brak uprawnień**; tożsamość klienta to CN certyfikatu (
 | `bridge-dmz` | – | `smartmed/{hvk,gaz,zas}/+/+/tele/#` | Most do IDMZ: tylko telemetria |
 
 Test akceptacyjny etapu 3: klient z certyfikatem `gw-hvo-01` (strefa niekrytyczna) **nie może** opublikować `smartmed/hvk/or3/gw-hvk-01/cmd/mode`, a klient bez certyfikatu nie nawiąże połączenia.
+
+Zapis macierzy w pliku `acl.conf` brokera EMQX (reguły od góry, pierwsza pasująca decyduje; `authorization.no_match = deny`). `{a,b}` z tabeli rozpisujemy na osobne tematy, a `${username}` to CN klienta:
+
+```erlang
+%% gw-hvk-01: własna gałąź, jedyny klient Z5 z poleceniami
+{allow, {username, "gw-hvk-01"}, publish,
+    ["smartmed/hvk/+/gw-hvk-01/tele/#", "smartmed/hvk/+/gw-hvk-01/evt/#",
+     "smartmed/hvk/+/gw-hvk-01/ack/#",  "smartmed/hvk/+/gw-hvk-01/state/#"]}.
+{allow, {username, "gw-hvk-01"}, subscribe, ["smartmed/hvk/+/gw-hvk-01/cmd/#"]}.
+
+%% węzły ESP32 gazów: każdy tylko we własnej gałęzi (wzorzec z CN zamiast reguły na węzeł)
+{allow, {username, {re, "^esp-gaz-[pc]-[0-9]{2}$"}}, publish,
+    ["smartmed/gaz/+/${username}/tele/#", "smartmed/gaz/+/${username}/ai/#",
+     "smartmed/gaz/+/${username}/state/#"]}.
+
+%% Strażnik AI: czyta telemetrię i zdarzenia KD, pisze tylko do mon, bez cmd
+{allow, {username, "ai-guard-01"}, publish, ["smartmed/mon/+/ai-guard-01/#"]}.
+{allow, {username, "ai-guard-01"}, subscribe,
+    ["smartmed/hvk/+/+/tele/#", "smartmed/gaz/+/+/tele/#", "smartmed/kd/+/+/evt/#"]}.
+
+%% ... pozostałe wiersze tabeli analogicznie ...
+{deny, all}.
+```
+
+Fragment dla HVK-01 jest wdrożony i przetestowany w [`studia-iot-pkt3/emqx/acl.conf`](../studia-iot-pkt3/emqx/acl.conf) (wyniki: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md)).

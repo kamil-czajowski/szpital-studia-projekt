@@ -9,7 +9,7 @@ Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzk
 | Spotkanie | Zakres | Oddanie | Status |
 |---|---|---|---|
 | 1 | [Etap 0 – Inwentaryzacja i ryzyko](sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) · [Etap 1 – Model Purdue i architektura](sprawozdania/etap-1-architektura.md) | Tabela inwentaryzacji + schemat sieci | ✅ gotowe, do przeglądu zespołu |
-| 2 | MQTT: TLS/mTLS, PKI, ACL | Dowód w Wiresharku + plik ACL | ✅ certyfikaty, TLS/mTLS na 8883, ACL i dowody w `test-HVK01/` |
+| 2 | MQTT: TLS/mTLS, PKI, ACL | Dowód w Wiresharku + plik ACL · lab: [`studia-iot-pkt3/`](studia-iot-pkt3/README.md) | 🟡 wspólny broker EMQX (ADR-12): mTLS na 8883 (CN = login), 1883 zamknięty, PKI Root CA + Issuing CA, ACL; test HVK-01 powtórzony na EMQX (`test-HVK01/post-mtls-acl-emqx/`); brak zrzutów Wiresharka dla mTLS |
 | 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | [Raport Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) · dowody: `test-HVK01/` | 🟡 oba warianty testu HVK-01 udokumentowane; zakres całego DFD do uzgodnienia |
 | 4 | Edge AI (Edge Impulse, TinyML, ESP32) | Metryki DR/FPR/latencja + lokalny alarm | ⏳ |
 | 5 | Obrona projektu | Prezentacja, ograniczenia rozwiązania | ⏳ |
@@ -29,7 +29,7 @@ Zaplecze sprawozdań – na obronę i kolejne spotkania:
 | [04 – Strefy i kanały](docs/04-strefy-i-kanaly.md) | 12 stref, 14 kanałów, granice zaufania, przepływy zabronione |
 | [05 – Analiza ryzyka i SL-T](docs/05-analiza-ryzyka-i-sl-t.md) | Rejestr 13 ryzyk (R-01–R-13), reguła SL-T, wektory FR1–FR7, luka SL-C → SL-T |
 | [06 – Schemat sieci](docs/06-schemat-sieci.md) | VLAN-y, adresacja IP, reguły zapór, odwzorowanie w labie |
-| [07 – Decyzje projektowe](docs/07-decyzje-projektowe.md) | 11 decyzji (ADR) z uzasadnieniem – ściąga na obronę |
+| [07 – Decyzje projektowe](docs/07-decyzje-projektowe.md) | 12 decyzji (ADR) z uzasadnieniem – ściąga na obronę |
 
 ## Repozytorium
 

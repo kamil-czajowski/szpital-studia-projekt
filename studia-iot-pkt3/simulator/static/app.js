@@ -40,21 +40,47 @@ function setMode(m, setPort = true) {
   $("tlsBox").hidden = m !== "tls";
   if (setPort) $("port").value = m === "tls" ? D.tls_port : D.plain_port;
   $("modeHint").textContent = m === "tls"
-    ? "Ruch szyfrowany: w Wiresharku zobaczysz handshake TLS i „Application Data” zamiast treści."
-    : "Ruch jawny: temat, treść oraz login i hasło widać w Wiresharku jako zwykły tekst.";
+    ? "Ruch szyfrowany, obustronne uwierzytelnienie: broker wymaga certyfikatu klienta, a loginem jest jego CN " +
+      "(login i hasło z formularza są na 8883 ignorowane). W Wiresharku: handshake TLS i „Application Data”."
+    : "Ruch jawny (port domyślnie wyłączony – MQTT_PLAIN_ENABLE=true): temat, treść oraz login i hasło " +
+      "widać w Wiresharku jako zwykły tekst.";
 }
 
+// [login, hasło (tylko 1883), certyfikat klienta (CN, tylko 8883)]
 const ACCOUNTS = () => ({
-  czujnik: ["czujnik_cisnienia", D.password],
-  scada: ["scada_panel", D.scada_password],
-  bad: ["czujnik_cisnienia", "zle-haslo"],
-  anon: ["", ""],
+  czujnik: ["czujnik_cisnienia", D.password, "czujnik_cisnienia"],
+  scada: ["scada_panel", D.scada_password, "scada_panel"],
+  injector: ["test-injector-01", "", "test-injector-01"],
+  nocert: ["czujnik_cisnienia", D.password, ""],
+  bad: ["czujnik_cisnienia", "zle-haslo", "czujnik_cisnienia"],
+  anon: ["", "", ""],
 });
+
+function fillClientCerts() {
+  const sel = $("clientCert");
+  sel.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "(brak – test odrzucenia przez broker)";
+  sel.append(none);
+  for (const cn of D.client_certs || []) {
+    const o = document.createElement("option");
+    o.value = cn;
+    o.textContent = `CN=${cn}`;
+    sel.append(o);
+  }
+}
 
 function applyAccount() {
   const acc = ACCOUNTS()[$("account").value];
   if (!acc) return;
   [$("username").value, $("password").value] = acc;
+  const cert = acc[2];
+  $("clientCert").value = (D.client_certs || []).includes(cert) ? cert : "";
+}
+
+function identity() {
+  return mode === "tls" ? $("clientCert").value : $("username").value.trim();
 }
 
 async function connect() {
@@ -69,15 +95,17 @@ async function connect() {
       tls_version: $("tlsVersion").value,
       verify: $("verify").checked,
       ca_file: $("caFile").value.trim(),
+      client_cert: $("clientCert").value,
       client_id: $("clientId").value.trim(),
       username: $("username").value.trim(),
       password: $("password").value,
       sensor_id: D.sensor_id,
-      // status/komendy tylko dla konta czujnika (inne konta nie mają do nich praw)
-      status_topic: $("username").value.trim() === "czujnik_cisnienia" ? D.status_topic : "",
-      command_topic: $("username").value.trim() === "czujnik_cisnienia" ? D.command_topic : "",
+      // status/komendy tylko dla konta czujnika (inne konta nie mają do nich praw);
+      // na 8883 tożsamością jest CN certyfikatu, na 1883 - login
+      status_topic: identity() === "czujnik_cisnienia" ? D.status_topic : "",
+      command_topic: identity() === "czujnik_cisnienia" ? D.command_topic : "",
     });
-    toast(mode === "tls" ? "Połączono przez TLS" : "Połączono (bez szyfrowania)");
+    toast(mode === "tls" ? "Połączono przez mTLS" : "Połączono (bez szyfrowania)");
   } catch (_) { /* toast już pokazany */ }
   finally {
     btn.disabled = false;
@@ -104,7 +132,8 @@ function renderConn(m) {
   if (m.state === "connecting") { cls = "pill-wait"; txt = "Łączenie…"; }
   if (m.state === "connected") {
     cls = m.tls ? "pill-tls" : "pill-plain";
-    txt = `${m.tls ? "TLS" : "Bez szyfrowania"} · ${m.host}:${m.port} · ${m.username || "anonim"}`;
+    const who = m.tls ? (m.client_cert ? `CN=${m.client_cert}` : "bez certyfikatu") : (m.username || "anonim");
+    txt = `${m.tls ? "mTLS" : "Bez szyfrowania"} · ${m.host}:${m.port} · ${who}`;
   }
   pill.className = "pill " + cls;
   $("connText").textContent = txt;
@@ -114,8 +143,9 @@ function renderConn(m) {
   if (m.state === "connected" && m.tls_info) {
     const t = m.tls_info;
     info.innerHTML = "";
-    for (const [k, v] of [["Protokół", t.version], ["Szyfr", t.cipher], ["Certyfikat", t.subject],
-                          ["Wystawca", t.issuer], ["Ważny do", t.not_after || "—"]]) {
+    for (const [k, v] of [["Protokół", t.version], ["Szyfr", t.cipher], ["Certyfikat brokera", t.subject],
+                          ["Wystawca", t.issuer], ["Ważny do", t.not_after || "—"],
+                          ["Certyfikat klienta", t.client_cert || "brak"]]) {
       const dt = document.createElement("dt"); dt.textContent = k;
       const dd = document.createElement("dd"); dd.textContent = v;
       info.append(dt, dd);
@@ -243,6 +273,7 @@ async function init() {
   $("verify").checked = D.verify;
   $("caFile").value = D.ca_file;
   $("clientId").value = D.client_id;
+  fillClientCerts();
   applyAccount();
   setMode(D.tls ? "tls" : "plain");
   $("pubTopic").value = D.command_topic;
@@ -251,6 +282,7 @@ async function init() {
   document.querySelectorAll(".seg").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   $("account").addEventListener("change", applyAccount);
   ["username", "password"].forEach((id) => $(id).addEventListener("input", () => { $("account").value = "custom"; }));
+  $("clientCert").addEventListener("change", () => { $("account").value = "custom"; });
   $("btnConnect").addEventListener("click", connect);
   $("btnDisconnect").addEventListener("click", () => api("/api/disconnect").then(poll));
 
@@ -297,6 +329,7 @@ async function init() {
     $("port").value = m.port;
     $("clientId").value = m.client_id;
     if (m.username) $("username").value = m.username;
+    if (m.tls) $("clientCert").value = m.client_cert || "";
   }
   setInterval(poll, 1000);
 }

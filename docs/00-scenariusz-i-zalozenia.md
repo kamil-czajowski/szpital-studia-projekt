@@ -44,7 +44,7 @@ Scenariusz jest krótki, więc doprecyzowujemy obiekt. Założenia oznaczamy `A-
 | A-04 | Tlen medyczny: zbiornik ciekłego tlenu (VIE) z parownikami + 2 rampy butlowe jako rezerwa; ciśnienie nominalne w sieci 400 kPa; 10 stref ze skrzynkami zaworowymi |
 | A-05 | Zasilanie gwarantowane: 2 agregaty prądotwórcze, rozdzielnica główna z SZR, 4 UPS-y (blok operacyjny, OIOM) |
 | A-06 | Protokoły obiektowe: BACnet/IP i BACnet MS/TP (HVAC), Modbus RTU/TCP (gazy, zasilanie, falowniki), SNMP (UPS); bramy tłumaczą je na MQTT |
-| A-07 | Warstwa integracji: Mosquitto (broker MQTT) + Node-RED (logika BMS i dashboard) + InfluxDB (historian) na serwerach w serwerowni OT |
+| A-07 | Warstwa integracji: EMQX (broker MQTT, klaster 2 węzłów – [ADR-12](07-decyzje-projektowe.md#adr-12-broker-emqx-dla-całego-projektu)) + Node-RED (logika BMS i dashboard) + InfluxDB (historian) na serwerach w serwerowni OT |
 | A-08 | Węzły IoT to ESP32 (w strefach krytycznych ESP32-S3 z Ethernetem PoE), docelowo z lokalnym modelem TinyML (etap 5) |
 | A-09 | Serwisanci zewnętrzni (BMS, gazy, agregaty) potrzebują okresowego dostępu zdalnego |
 

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.mqtt_manager import EventLog, MqttManager
+from app.mqtt_manager import EventLog, MqttManager, available_client_certs
 from app.sensor import PressureSensor
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -25,12 +25,13 @@ DEFAULTS = {
     "host": env("MQTT_HOST", "emqx"),
     "plain_port": int(env("MQTT_PLAIN_PORT", "1883")),
     "tls_port": int(env("MQTT_TLS_PORT", "8883")),
-    "tls": env("MQTT_TLS", "false").lower() in ("1", "true", "yes"),
+    "tls": env("MQTT_TLS", "true").lower() in ("1", "true", "yes"),
     "tls_version": env("MQTT_TLS_VERSION", "1.2"),
     "verify": True,
     "ca_file": env("MQTT_CA_FILE", "/certs/ca.crt"),
     "client_id": env("MQTT_CLIENT_ID", f"pt101-{socket.gethostname()[:6]}"),
     "username": env("MQTT_USERNAME", "czujnik_cisnienia"),
+    "client_cert": env("MQTT_CLIENT_CERT", env("MQTT_USERNAME", "czujnik_cisnienia")),
     "password": env("MQTT_PASSWORD", ""),
     "scada_password": env("SCADA_PASSWORD", ""),
     "sensor_id": env("SENSOR_ID", "PT-101"),
@@ -125,6 +126,7 @@ class ConnectReq(BaseModel):
     tls_version: str = "1.2"
     verify: bool = True
     ca_file: str = "/certs/ca.crt"
+    client_cert: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_.-]*$")  # CN; "" = bez certyfikatu
     client_id: str = Field(min_length=1, max_length=64)
     username: str = ""
     password: str = ""
@@ -161,7 +163,7 @@ def index():
 
 @app.get("/api/defaults")
 def defaults():
-    return DEFAULTS
+    return {**DEFAULTS, "client_certs": available_client_certs()}
 
 
 @app.get("/api/state")

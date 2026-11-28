@@ -1,0 +1,6 @@
+Client test-injector-01 sending CONNECT
+Warning: Publish 1 failed: Not authorized.
+Client test-injector-01 received CONNACK (0)
+Client test-injector-01 sending PUBLISH (d0, q1, r0, m1, 'smartmed/hvk/or3/gw-hvk-01/tele/dp_pa', ... (68 bytes))
+Client test-injector-01 received PUBACK (Mid: 1, RC:135)
+Client test-injector-01 sending DISCONNECT

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Data wykonania** | 23.11.2026 |
+| **Data wykonania** | 23.11.2026 (rozdziały 1–4); aktualizacja konfiguracji 28.11.2026 (rozdział 4a) |
 | **Repozytorium** | <https://gitea.rvbvkrol.uk/matik/studia-iot-pkt3> |
 
 ## 1. Cel ćwiczenia
@@ -302,6 +302,32 @@ Analogicznie zweryfikowano pozostałe reguły:
    - przy wielu urządzeniach — reguły ACL z placeholderami `${username}` / `${clientid}` zamiast osobnych reguł dla każdego urządzenia,
    - zabezpieczenie panelu administracyjnego EMQX (HTTPS, silne hasło, dostęp tylko z sieci administracyjnej).
 
+## 4a. Aktualizacja 28.11.2026 — konfiguracja docelowa wspólna z etapem 4
+
+Rozdziały 1–4 opisują pomiar z 23.11.2026 (TLS jednostronny, logowanie hasłem, otwarty port 1883). Po uzgodnieniu w zespole (issue #29) etapy 3 i 4 korzystają z jednego brokera, a laboratorium wdraża zalecenia z punktu 4 wniosków:
+
+| Element | 23.11.2026 | Konfiguracja docelowa (od 28.11.2026) |
+|---|---|---|
+| Broker | EMQX 5.8.6 | EMQX 5.8.6 (bez zmian) |
+| Port 1883 | otwarty | **wyłączony**; włączany tylko na czas dowodu „przed” (`MQTT_PLAIN_ENABLE=true`) |
+| Uwierzytelnienie na 8883 | login i hasło, `verify = verify_none` | **mTLS**: `verify = verify_peer`, `fail_if_no_peer_cert = true`; certyfikat zastępuje hasło (`enable_authn = false`) |
+| Tożsamość klienta | login z pakietu CONNECT | **CN certyfikatu** (`mqtt.peer_cert_as_username = cn`); login z CONNECT jest ignorowany |
+| PKI | jedno CA, tylko certyfikat serwera | **Root CA (offline) → Issuing CA** → certyfikaty brokera i każdego klienta (`extendedKeyUsage = clientAuth`) |
+| ACL | `czujnik_cisnienia`, `scada_panel` | jak wcześniej + tożsamości testu HVK-01 z etapu 4 (`gw-hvk-01`, `monitor-01`, `test-injector-01`) |
+
+Wyniki sprawdzenia nowej konfiguracji (28.11.2026, Docker Desktop):
+
+| Test | Wynik |
+|---|---|
+| `emqx ctl listeners` | `ssl:default` (8883) `running: true`, `tcp:default` (1883) `running: false` |
+| Klient bez certyfikatu (`scripts/scada.sh nocert`) | TLS 1.3: alert `certificate_required`, w logu brokera `generated SERVER ALERT: Fatal - Certificate required`; TLS 1.2 (panel): `SSLV3_ALERT_HANDSHAKE_FAILURE` |
+| Certyfikat `czujnik_cisnienia`, w CONNECT login `scada_panel` | broker przypisał `username: czujnik_cisnienia`; publikacja komendy odrzucona (`PUBACK 0x87`, `authorization_permission_denied`) – nie da się podszyć loginem |
+| `scada_panel` publikuje fałszywy pomiar (`scripts/scada.sh deny`) | `PUBACK RC:135` (Not authorized) |
+| 1883 przy `MQTT_PLAIN_ENABLE=true` | poprawne hasło – CONNACK 0; błędne hasło – CONNACK 134 (Bad user name or password) |
+| Test HVK-01 z etapu 4 (`scripts/hvk01-post.sh`) | `monitor-01` odebrał seq 1, 2, 4; atak `test-injector-01` (seq 3) odrzucony przez ACL; klient bez certyfikatu odrzucony w uścisku dłoni – szczegóły w [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md) |
+
+Do uzupełnienia: zrzuty ekranu Wiresharka dla mTLS (TLS 1.2: *Certificate Request* od brokera oraz *Certificate* i *Certificate Verify* od klienta) i z logu odmowy połączenia bez certyfikatu – procedura w `INSTRUKCJA.md`, sekcje 3, 7 i 8. Rysunki 1–9 pokazują konfigurację z 23.11.2026.
+
 ## 5. Pliki projektu
 
 | Plik | Zawartość |
@@ -309,11 +335,12 @@ Analogicznie zweryfikowano pozostałe reguły:
 | `docker-compose.yml` | definicja środowiska: broker, symulator, sniffer, klient CLI |
 | `emqx/emqx.conf` | konfiguracja brokera: listenery, TLS, uwierzytelnianie, autoryzacja |
 | `emqx/acl.conf` | reguły uprawnień (ACL) |
-| `emqx/init-users.sh` | tworzenie kont urządzeń z haseł w `.env` przy starcie brokera |
+| `emqx/init-users.sh` | tworzenie kont hasłowych (port 1883) z haseł w `.env` przy starcie brokera |
 | `.env.example` | wzór pliku z hasłami (właściwy `.env` nie jest wersjonowany) |
-| `scripts/generate-certs.sh` | generowanie CA, klucza i certyfikatu serwera |
+| `scripts/generate-certs.sh` | PKI: Root CA, Issuing CA, certyfikat serwera i certyfikaty klientów |
 | `scripts/wireshark-live.sh`, `scripts/capture-to-file.sh` | przechwytywanie ruchu MQTT |
-| `scripts/scada.sh` | klient `scada_panel` (subskrypcja, komendy, test odmowy) |
+| `scripts/scada.sh` | klient `scada_panel` przez mTLS (subskrypcja, komendy, test odmowy ACL i braku certyfikatu) |
+| `scripts/hvk01-post.sh` | powtórzenie testu HVK-01 z etapu 4 (wariant „po”) na brokerze EMQX |
 | `simulator/` | symulator czujnika ciśnienia z panelem WWW |
 | `INSTRUKCJA.md` | instrukcja uruchomienia i wykonania ćwiczenia |
 | `screeny/` | zrzuty ekranu wykorzystane w sprawozdaniu |
