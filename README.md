@@ -9,7 +9,7 @@ Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzk
 | Spotkanie | Zakres | Oddanie | Status |
 |---|---|---|---|
 | 1 | [Etap 0 – Inwentaryzacja i ryzyko](sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) · [Etap 1 – Model Purdue i architektura](sprawozdania/etap-1-architektura.md) | Tabela inwentaryzacji + schemat sieci | ✅ gotowe, do przeglądu zespołu |
-| 2 | MQTT: TLS/mTLS, PKI, ACL | Dowód w Wiresharku + plik ACL · lab: [`Broker mqtt i symulator telemetrii/`](Broker%20mqtt%20i%20symulator%20telemetrii/README.md) · [sprawozdanie](Broker%20mqtt%20i%20symulator%20telemetrii/sprawozdanie-pkt3.md) | ✅ wspólny broker EMQX (ADR-12): mTLS na 8883 (CN = login), 1883 zamknięty, PKI Root CA + Issuing CA, ACL; sprawozdanie z dowodami z Wiresharka (1883 jawnie / 8883 mTLS) i logów ACL; test HVK-01 powtórzony na EMQX (`test-HVK01/post-mtls-acl-emqx/`) |
+| 2 | [MQTT: TLS/mTLS, PKI, ACL](Broker%20mqtt%20i%20symulator%20telemetrii/sprawozdanie-pkt3.md) | Dowód w Wiresharku + plik ACL · lab: [`Broker mqtt i symulator telemetrii/`](Broker%20mqtt%20i%20symulator%20telemetrii/README.md) | ✅ wspólny broker EMQX (ADR-12): mTLS na 8883 (CN = login), 1883 zamknięty, PKI Root CA + Issuing CA, ACL; sprawozdanie z dowodami z Wiresharka (1883 jawnie / 8883 mTLS) i logów ACL; test HVK-01 powtórzony na EMQX (`test-HVK01/post-mtls-acl-emqx/`) |
 | 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | [Raport Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) · dowody: `test-HVK01/` | 🟡 oba warianty testu HVK-01 udokumentowane; zakres całego DFD do uzgodnienia |
 | 4 | Edge AI (Edge Impulse, TinyML, ESP32) | Metryki DR/FPR/latencja + lokalny alarm | ⏳ |
 | 5 | Obrona projektu | Prezentacja, ograniczenia rozwiązania | ⏳ |
