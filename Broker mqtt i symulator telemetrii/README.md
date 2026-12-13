@@ -7,12 +7,13 @@ Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symula
 ```bash
 cp .env.example .env && nano .env    # 0. ustaw hasła (w repo nie ma żadnych haseł)
 ./scripts/generate-certs.sh          # 1. Root CA -> Issuing CA -> certyfikaty brokera i klientów -> ./certs
-docker compose up -d --build         # 2. broker + symulator + sniffer
+docker compose up -d --build         # 2. broker + symulator + Strażnik AI + sniffer
 open http://localhost:8000           # 3. panel symulatora (macOS: open, Linux: xdg-open)
 ./scripts/wireshark-live.sh tls      # 4. podgląd ruchu w Wiresharku (plain | tls | all)
 ```
 
 - Panel symulatora: <http://localhost:8000>
+- Panel Strażnika AI (etap 5, [`edge-ai/`](../edge-ai/README.md)): <http://localhost:8001>
 - EMQX Dashboard: <http://localhost:18083> (`admin` / hasło `EMQX_DASHBOARD_PASSWORD` z `.env`)
 - MQTT: `8883` (mTLS – wymagany certyfikat klienta). `1883` (jawnie) jest **domyślnie wyłączony**; włącza się go tylko do dowodu „przed”: `MQTT_PLAIN_ENABLE=true docker compose up -d`
 - Test HVK-01 z etapu 4 na tym brokerze: `./scripts/hvk01-post.sh` (wyniki w `../test-HVK01/post-mtls-acl-emqx/`)

@@ -1,0 +1,4 @@
+*
+!guard
+!models/model_int8.json
+**/__pycache__

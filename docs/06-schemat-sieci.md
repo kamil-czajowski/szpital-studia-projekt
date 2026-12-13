@@ -229,5 +229,5 @@ Dodatkowo na FW-2: limit nowych połączeń do TCP 8883 na źródło (ochrona br
 | OT-02 Node-RED | `nodered/node-red` z `adminAuth` |
 | OT-03 historian | `influxdb` |
 | Bramy i czujniki | Symulatory w Pythonie (`paho-mqtt`) publikujące telemetrię wg przestrzeni tematów z [02](02-przeplywy-danych-dfd.md#5-przestrzeń-tematów-mqtt) |
-| ESP32 / Strażnik | Fizyczny ESP32 (etap 5) albo symulator w kontenerze |
+| ESP32 / Strażnik | Kontener `ai-guard` (etap 5) – gotowe w [`edge-ai/`](../edge-ai/README.md); fizyczny ESP32 opcjonalnie |
 | Wireshark | Przechwytywanie na mostku sieci Z3 – porównanie 1883 vs 8883 |

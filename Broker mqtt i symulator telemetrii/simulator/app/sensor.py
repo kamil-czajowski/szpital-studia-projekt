@@ -76,6 +76,7 @@ class RoomDevice:
         )}
         self.seq = 0
         self.door_open_until = 0.0
+        self.sensor_fault = (0.0, 0.0)  # (fałszywa temperatura, do kiedy)
         self.last_status = {k: "OK" for k in self.metrics}
         self._lock = threading.Lock()
 
@@ -104,6 +105,10 @@ class RoomDevice:
             if kind == "humid":     # awaria nawilżacza
                 m["rh_pct"].value += random.uniform(14, 18)
                 return "Awaria nawilżacza – skok wilgotności"
+            if kind in ("sensor1000", "sensor35"):  # kłamie sam czujnik temperatury, sala się nie zmienia
+                value = float(kind.removeprefix("sensor"))
+                self.sensor_fault = (value, time.monotonic() + 10)
+                return f"Awaria czujnika temperatury – przez 10 s pokazuje {value:g}°C, sala bez zmian"
             raise ValueError(f"nieznane zakłócenie: {kind}")
 
     # ------------------------------------------------------------------ pomiar
@@ -119,6 +124,8 @@ class RoomDevice:
                 if k == "dp_pa" and door_open:   # przy otwartych drzwiach ciśnienia sali i korytarza się wyrównują
                     m.value = random.uniform(0.5, 2.0) * (1 if m.setpoint >= 0 else -1)
                 v = m.step(dt)
+                if k == "t_c" and time.monotonic() < self.sensor_fault[1]:
+                    v = self.sensor_fault[0]
                 out[k] = {"payload": {"ts": ts, "v": v, "u": m.unit, "q": "good", "seq": self.seq},
                           "status": m.status(v)}
             return {"ts": ts, "seq": self.seq, "metrics": out}

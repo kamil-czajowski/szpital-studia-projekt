@@ -1,0 +1,9 @@
+timestamp,topic,metric,value,unit,quality,seq,source_client,security_profile,cleaning_status
+2026-11-18T14:14:30.2611352Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,15.0,Pa,good,1,gw-hvk-01,MQTT-open-lab,valid
+2026-11-18T14:15:24.9198190Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,2.0,Pa,good,2,gw-hvk-01,MQTT-open-lab,valid
+2026-11-18T14:16:10.9323239Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,15.0,Pa,good,1,test-injector-01,MQTT-open-lab,valid
+2026-11-18T14:16:48.7620751Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,2.0,Pa,good,3,gw-hvk-01,MQTT-open-lab,valid
+2026-11-18T14:17:58.4586271Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,15.0,Pa,good,4,gw-hvk-01,MQTT-open-lab,valid
+2026-11-28T15:45:59.317Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,15.0,Pa,good,1,gw-hvk-01,mTLS+ACL,valid
+2026-11-28T15:46:02.572Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,2.0,Pa,good,2,gw-hvk-01,mTLS+ACL,valid
+2026-11-28T15:46:13.287Z,smartmed/hvk/or3/gw-hvk-01/tele/dp_pa,dp_pa,15.0,Pa,good,4,gw-hvk-01,mTLS+ACL,valid

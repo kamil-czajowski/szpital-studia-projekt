@@ -1,0 +1,177 @@
+{
+  "dataset_note": "Metrics are from reproducible simulator-generated data; they are not real-hospital or physical-ESP32 measurements.",
+  "train_samples_normal_only": 3600,
+  "validation_samples_normal_only": 900,
+  "test_samples": 3900,
+  "test_anomaly_samples": 1242,
+  "test_normal_samples": 2658,
+  "confusion_matrix": {
+    "TP": 1241,
+    "TN": 2651,
+    "FP": 7,
+    "FN": 1
+  },
+  "accuracy": 0.997948717948718,
+  "detection_rate_sample_level": 0.999194847020934,
+  "false_positive_rate": 0.0026335590669676447,
+  "precision": 0.9943910256410257,
+  "f1_score": 0.9967871485943776,
+  "episode_detection_rate": 1.0,
+  "mean_detection_latency_seconds_detected_episodes_only": 0.0,
+  "sampling_interval_seconds": 2.0,
+  "threshold_int32": 5544,
+  "threshold_quantile": 0.9999,
+  "threshold_calibration_samples": 50000,
+  "validation_false_positive_rate": 0.0,
+  "false_alarms_per_day_normal_operation": 4.8,
+  "false_alarm_test_days": 5,
+  "quantization": "INT8 (centroids/input) + INT32 (squared distance)",
+  "per_scenario": {
+    "door_open": {
+      "episodes": 5,
+      "detected_episodes": 5,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    },
+    "fan_failure": {
+      "episodes": 5,
+      "detected_episodes": 5,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    },
+    "humidifier_failure": {
+      "episodes": 5,
+      "detected_episodes": 5,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    },
+    "spoofed_pressure": {
+      "episodes": 5,
+      "detected_episodes": 5,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    }
+  },
+  "episodes": [
+    {
+      "episode_id": "test-door_open-00",
+      "scenario": "door_open",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-door_open-01",
+      "scenario": "door_open",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-door_open-02",
+      "scenario": "door_open",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-door_open-03",
+      "scenario": "door_open",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-door_open-04",
+      "scenario": "door_open",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-fan_failure-00",
+      "scenario": "fan_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-fan_failure-01",
+      "scenario": "fan_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-fan_failure-02",
+      "scenario": "fan_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-fan_failure-03",
+      "scenario": "fan_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-fan_failure-04",
+      "scenario": "fan_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-humidifier_failure-00",
+      "scenario": "humidifier_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-humidifier_failure-01",
+      "scenario": "humidifier_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-humidifier_failure-02",
+      "scenario": "humidifier_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-humidifier_failure-03",
+      "scenario": "humidifier_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-humidifier_failure-04",
+      "scenario": "humidifier_failure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-spoofed_pressure-00",
+      "scenario": "spoofed_pressure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-spoofed_pressure-01",
+      "scenario": "spoofed_pressure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-spoofed_pressure-02",
+      "scenario": "spoofed_pressure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-spoofed_pressure-03",
+      "scenario": "spoofed_pressure",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-spoofed_pressure-04",
+      "scenario": "spoofed_pressure",
+      "detected": true,
+      "latency_seconds": 0.0
+    }
+  ]
+}

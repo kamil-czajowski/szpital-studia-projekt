@@ -1,0 +1,82 @@
+{
+  "model": "Smart-Med K-means anomaly detector",
+  "algorithm": "KMeans distance-to-nearest-centroid",
+  "clusters": 3,
+  "features": [
+    "dp_pa",
+    "t_c",
+    "rh_pct",
+    "flow_m3h",
+    "d_dp_pa",
+    "d_t_c",
+    "d_rh_pct",
+    "d_flow_m3h"
+  ],
+  "raw_features": [
+    "dp_pa",
+    "t_c",
+    "rh_pct",
+    "flow_m3h"
+  ],
+  "feature_mean": [
+    15.144888888888863,
+    20.008538888888932,
+    50.05380555555554,
+    2401.7680555555557,
+    0.001027777777777777,
+    0.00016111111111110965,
+    -0.001555555555555562,
+    0.05527777777777778
+  ],
+  "feature_std": [
+    1.0973030012458744,
+    0.08053521409840902,
+    0.7875714895044462,
+    25.612330615398335,
+    0.52628841829209,
+    0.039539384569044184,
+    0.37564436819686337,
+    15.464062278232413
+  ],
+  "quantization": "symmetric int8 centroids and int8 feature vector; int32 squared-distance accumulator",
+  "input_quantization_scale": 0.07402032032128626,
+  "centroids_int8": [
+    [
+      -9,
+      -5,
+      -6,
+      6,
+      -6,
+      -4,
+      -4,
+      5
+    ],
+    [
+      8,
+      -4,
+      10,
+      1,
+      5,
+      -4,
+      7,
+      2
+    ],
+    [
+      1,
+      8,
+      -4,
+      -7,
+      1,
+      8,
+      -3,
+      -6
+    ]
+  ],
+  "anomaly_threshold_int32": 5544,
+  "threshold_quantile": 0.9999,
+  "threshold_calibration_samples": 50000,
+  "sampling_interval_seconds": 2.0,
+  "training_samples_normal_only": 3600,
+  "validation_samples_normal_only": 900,
+  "random_state": 42
+}

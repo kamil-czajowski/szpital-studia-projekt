@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strażnik AI – Smart-Med</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1b1f24;--muted:#646d78;--line:#e1e4e8;--accent:#0f6e8c;--ok:#1d7a46;--ok-bg:#e5f4eb;--warn:#9a6400;--err:#b42318;--err-bg:#fde8e6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1a1e24;--ink:#e6e8eb;--muted:#98a1ab;--line:#2c323a;--accent:#3aa6c6;--ok:#4fc483;--ok-bg:#143322;--warn:#e6b450;--err:#f2786d;--err-bg:#3a1a17;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 8px}
+.muted{color:var(--muted)}.bad{color:var(--err)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.lamp{border-radius:8px;padding:12px 14px;font-weight:600;background:var(--ok-bg);color:var(--ok)}
+.lamp.on{background:var(--err-bg);color:var(--err)}.lamp p{margin:4px 0 0;font-weight:400;color:var(--ink)}.lamp.wait{background:var(--bg);color:var(--muted)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:16px 0}
+dt{color:var(--muted);font-size:13px}dd{margin:0;font-size:20px;font-variant-numeric:tabular-nums}dd small{display:block;font-size:13px}
+svg{display:block;width:100%;height:120px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 10px 6px 0;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500;border-top:0}td:first-child,td:nth-child(2){white-space:nowrap}
+</style>
+</head>
+<body><main>
+<header><h1>Strażnik AI</h1><span id="broker" class="muted">Łączenie…</span></header>
+<div id="sources"></div>
+<section class="card"><h2>Historia alarmów</h2><div class="scroll" id="history"></div></section>
+<p class="muted">Panel tylko do odczytu. Strażnik ostrzega, ale nie steruje wentylacją.</p>
+</main>
+<script>
+const LABEL={dp_pa:["Δp sala–korytarz","Pa"],t_c:["Temperatura","°C"],rh_pct:["Wilgotność","%"],flow_m3h:["Nawiew","m³/h"]};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=v=>v.toLocaleString("pl-PL",{maximumFractionDigits:2});
+// Wynik w skali pierwiastkowej: próg (1) i mocne anomalie mieszczą się na jednym wykresie.
+function chart(scores){
+  const W=880,H=120,max=Math.max(2,...scores),y=v=>H-6-Math.sqrt(v/max)*(H-14),x=i=>W-5-(scores.length-1-i)*((W-10)/149);
+  const pts=scores.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  const dots=scores.map((v,i)=>v>1?`<path d="M${x(i).toFixed(1)},${y(v).toFixed(1)}h.01" stroke="var(--err)" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`:"").join("");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wynik modelu w czasie">
+  <line x1="0" x2="${W}" y1="${y(1)}" y2="${y(1)}" stroke="var(--warn)" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>
+  <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
+}
+function source(s,metrics){
+  const full=s.values!==null;
+  const lamp=s.alarm?`<div class="lamp on">ALARM: ${esc(s.alarm)}${s.details.map(d=>`<p>${esc(d.split(" [")[0])}</p>`).join("")}</div>`
+    :full?`<div class="lamp">Praca normalna</div>`:`<div class="lamp wait">Za mało danych: model potrzebuje wszystkich 4 parametrów</div>`;
+  const last=s.scores[s.scores.length-1];
+  return `<section class="card"><h2>${esc(s.name)}</h2>${lamp}`+(full?`<dl>${metrics.map((m,i)=>`<div><dt>${LABEL[m][0]}</dt><dd class="${s.false_metrics.includes(m)?"bad":""}">${num(s.values[i])} ${LABEL[m][1]}${s.false_metrics.includes(m)?"<small>podejrzany pomiar</small>":""}</dd></div>`).join("")}
+  <div><dt>Wynik modelu (alarm > 1)</dt><dd class="${last>1?"bad":""}">${num(last)}</dd></div></dl>${chart(s.scores)}
+  <p class="muted">Ostatnie ${s.scores.length} próbek, linia przerywana to próg alarmu. Razem: ${s.samples} próbek, ${s.anomalies} nietypowych, luki w seq: ${s.seq_gaps}.</p>`:"")+`</section>`;
+}
+async function refresh(){
+  const b=document.getElementById("broker");
+  try{
+    const d=await (await fetch("/api/state")).json();
+    b.textContent=d.broker?"Broker: połączony (mTLS)":"Broker: brak połączenia";b.className=d.broker?"muted":"bad";
+    document.getElementById("sources").innerHTML=d.sources.map(s=>source(s,d.metrics)).join("")
+      ||`<section class="card"><div class="lamp wait">Czekam na pomiary. Połącz i uruchom symulator na <a href="http://localhost:8000">localhost:8000</a>.</div></section>`;
+    document.getElementById("history").innerHTML=d.history.length?`<table><tr><th>Czas</th><th>Źródło</th><th>Stan</th><th>Przyczyna</th></tr>${d.history.map(h=>
+      `<tr><td>${new Date(h.ts).toLocaleTimeString("pl-PL")}</td><td>${esc(h.src)}</td><td class="${h.state==="ALARM"?"bad":""}">${h.state==="ALARM"?"ALARM":"koniec"}</td><td>${esc(h.cause_text)}<br><span class="muted">${esc(h.detail)}</span></td></tr>`).join("")}</table>`
+      :`<span class="muted">Brak alarmów.</span>`;
+  }catch{b.textContent="Strażnik nie odpowiada";b.className="bad"}
+}
+refresh();setInterval(refresh,1000);
+</script></body></html>
