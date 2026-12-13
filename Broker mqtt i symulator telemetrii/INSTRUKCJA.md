@@ -47,7 +47,7 @@ Scenariusz to szpital (docs/00): symulator odgrywa **bramę GW-HVK** (`gw-hvk-01
 | `dp_pa` | różnica ciśnień sala–korytarz [Pa] (HVK-01) | +15 Pa (operacja), +5 (dyżur), −15 (septyczny) | ±10 Pa od zadanej |
 | `t_c` | temperatura [°C] (HVK-02) | 20 °C | < 17 / > 23 °C |
 | `rh_pct` | wilgotność względna [%] (HVK-02) | 50 % | < 40 / > 60 % |
-| `flow_m3h` | przepływ powietrza nawiewanego [m³/h] (HVK-03) | 2400 m³/h (dyżur 1600) | ±400 m³/h |
+| `flow_m3h` | przepływ powietrza nawiewanego [m³/h] (HVK-03) | 2400 m³/h (dyżur 1400) | ±400 m³/h |
 
 Każda wiadomość ma postać `{"ts":"…","v":15.2,"u":"Pa","q":"good","seq":42}` – w jednym cyklu brama wysyła 4 publikacje z tym samym `ts` i `seq`.
 
@@ -326,6 +326,8 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
   Polecenia: `cmd/mode` – `{"mode":"operation|standby|septic_negative","req":…,"approved_by":[…],"seq":…}`; `cmd/config` – `set_interval`, `start`, `stop`. Te same polecenia są w panelu jako presety „SCADA: …” (zaloguj się wtedy jako `nodered-01`).
 - Zakłócenia procesu w panelu (**Otwarte drzwi**, **Awaria wentylatora**, **Awaria nawilżacza**) wywołują alarm parametru: kafelek robi się czerwony, a brama publikuje `evt/alarm` (wejście w alarm i powrót do normy) – widać to w `./scripts/scada.sh sub`.
 - **Czujnik temp. pokazuje 1000°C / 35°C** – przez 10 s kłamie sam czujnik, a sala się nie zmienia. Strażnik AI (<http://localhost:8001>) pisze wtedy „pomiary nie pasują do siebie (awaria czujnika albo atak)”.
+- **Czujnik temp. zawyża o 1,2°C** – przez 30 s wartość wygląda normalnie, ale nie pasuje do wilgotności. Wykrywa to sieć korelacji Strażnika.
+- Parametry sali są powiązane: Δp zależy od nawiewu, a wilgotność od temperatury (`simulator/app/sensor.py`). Przy awarii wentylatora zmieniają się więc wszystkie cztery.
 - Dashboard → **Access Control → Authorization → File** zawiera statystyki `allow`/`deny`.
 - Klient bez certyfikatu: `./scripts/scada.sh nocert` → `tlsv13 alert certificate required`, w logu brokera `certificate_required`.
 

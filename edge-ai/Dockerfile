@@ -1,4 +1,4 @@
-# Kontener ai-guard: sama inferencja modelu INT8. Trening (run_pipeline.py) działa poza nim.
+# Kontener ai-guard: sama inferencja modeli INT8. Trening (run_pipeline.py) działa poza nim.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -11,7 +11,7 @@ COPY guard/requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY guard/ ./guard/
-COPY models/model_int8.json ./models/
+COPY models/model_int8.json models/correlation_int8.json ./models/
 
 RUN useradd --uid 1000 --create-home guard
 USER guard

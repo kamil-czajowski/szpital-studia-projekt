@@ -1,4 +1,4 @@
-"""INT8 K-means inference in plain Python: no numpy, no network, no cloud.
+"""Is this a typical state of the room? INT8 K-means in plain Python: no numpy, no network, no cloud.
 
 Same arithmetic as src/model.py (training) and firmware/edge_ai_esp32/EdgeAIDetector.h.
 """
@@ -12,7 +12,6 @@ class Detector:
         self.metrics: list[str] = model["raw_features"]
         self.threshold: int = model["anomaly_threshold_int32"]
         self._mean = model["feature_mean"]
-        self.normal = dict(zip(self.metrics, self._mean))  # learned typical values
         self._std = model["feature_std"]
         self._scale = model["input_quantization_scale"]
         self._centroids = model["centroids_int8"]
