@@ -109,13 +109,20 @@
       <button id="btnStop" class="btn">Stop</button>
       <button id="btnOnce" class="btn">Wyślij 1 pomiar</button>
     </div>
-    <div class="actions">
-      <button class="btn ghost disturb" data-kind="door">Otwarte drzwi</button>
-      <button class="btn ghost disturb" data-kind="fan">Awaria wentylatora</button>
-      <button class="btn ghost disturb" data-kind="humid">Awaria nawilżacza</button>
-      <button class="btn ghost disturb" data-kind="sensor1000">Czujnik temp. pokazuje 1000°C</button>
-      <button class="btn ghost disturb" data-kind="sensor35">Czujnik temp. pokazuje 35°C</button>
-      <button class="btn ghost disturb" data-kind="sensor_bias">Czujnik temp. zawyża o 1,2°C</button>
+    <div class="scenarios">
+      <div class="scn attack">
+        <h3>ATAK <small>celowe zakłócenie 1 urządzenia – zmienia się jeden parametr, sala bez zmian</small></h3>
+        <div class="actions" id="attackButtons"></div>
+      </div>
+      <div class="scn failure">
+        <h3>AWARIA <small>prawdziwe zdarzenie w sali – kilka parametrów zmienia się razem</small></h3>
+        <div class="actions" id="failureButtons"></div>
+      </div>
+      <div class="scn-foot">
+        <span id="activeEvents" class="active-events"></span>
+        <button id="btnReset" class="btn small">Przywróć normalną pracę</button>
+      </div>
+      <p class="hint">Najedź na przycisk, żeby zobaczyć, co się stanie i po czym to rozpoznać.</p>
     </div>
     <p class="stats" id="stats"></p>
   </section>
@@ -158,6 +165,7 @@
 </main>
 
 <div id="toast" class="toast" hidden></div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

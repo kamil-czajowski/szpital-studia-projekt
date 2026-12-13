@@ -192,3 +192,28 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
   .log .lv { display: none; }
 }
 .actions + .actions { margin-top: 8px; }
+
+/* ------------------------------------------------ ataki i awarie */
+.scenarios { margin-top: 14px; display: grid; gap: 10px; }
+.scn { border-left: 3px solid var(--line); padding: 6px 0 4px 12px; border-radius: 2px; }
+.scn h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; }
+.scn h3 small { font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+.scn.attack { border-color: var(--err); }
+.scn.attack h3 { color: var(--err); }
+.scn.attack .btn:hover { border-color: var(--err); background: var(--err-bg); }
+.scn.failure { border-color: var(--warn); }
+.scn.failure h3 { color: var(--warn); }
+.scn.failure .btn:hover { border-color: var(--warn); background: var(--warn-bg); }
+.scn-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.active-events { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.active-events .ev { font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.ev.attack { background: var(--err-bg); color: var(--err); }
+.ev.failure { background: var(--warn-bg); color: var(--warn); }
+.ev.recovery { background: var(--ok-bg); color: var(--ok); }
+.tip {
+  position: absolute; z-index: 50; max-width: 420px; padding: 10px 12px; border-radius: 8px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-left: 3px solid var(--warn);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18); font-size: 12.5px; line-height: 1.45; white-space: pre-line;
+  pointer-events: none;
+}
+.tip.attack { border-left-color: var(--err); }

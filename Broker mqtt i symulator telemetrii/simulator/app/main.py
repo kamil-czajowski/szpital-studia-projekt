@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.mqtt_manager import EventLog, MqttManager, available_client_certs
-from app.sensor import MODES, RoomDevice
+from app.sensor import ATTACKS, FAILURES, MODES, RoomDevice, scenarios
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -53,6 +53,7 @@ DEFAULTS = {
     "interval": float(env("PUBLISH_INTERVAL", "2")),
     "qos": int(env("PUBLISH_QOS", "1")),
     "modes": {k: v["label"] for k, v in MODES.items()},
+    "scenarios": scenarios(),
 }
 
 log = EventLog()
@@ -81,6 +82,8 @@ class Publisher:
         now = time.monotonic()
         reading = device.read(now - self._last)
         self._last = now
+        for note in device.pop_notes():
+            log.add("info", note)
         with history_lock:
             history.append({"t": time.time(), "seq": reading["seq"],
                             "v": {k: x["payload"]["v"] for k, x in reading["metrics"].items()},
@@ -218,7 +221,7 @@ class SensorReq(BaseModel):
 
 
 class DisturbReq(BaseModel):
-    kind: str = Field(pattern=r"^(door|fan|humid|sensor1000|sensor35|sensor_bias)$")
+    kind: str = Field(max_length=32)
 
 
 class PublishReq(BaseModel):
@@ -260,6 +263,7 @@ def state(after: int = 0):
             "mode": device.mode,
             "metrics": device.describe(),
             "last": hist[-1] if hist else None,
+            "active": device.active(),
         },
         "history": hist,
         "events": log.since(after),
@@ -324,7 +328,20 @@ def sensor_once():
 
 @app.post("/api/sensor/disturb")
 def sensor_disturb(req: DisturbReq):
-    log.add("info", f"Zakłócenie procesu: {device.disturb(req.kind)}")
+    if req.kind in ATTACKS:
+        log.add("error", device.disturb(req.kind))
+    elif req.kind in FAILURES:
+        log.add("warn", f"AWARIA: {device.disturb(req.kind)}")
+    else:
+        return JSONResponse({"ok": False, "error": "Nieznany scenariusz"}, status_code=400)
+    if not publisher.running:
+        log.add("info", "Pomiary są zatrzymane – kliknij Start, żeby zobaczyć przebieg")
+    return {"ok": True}
+
+
+@app.post("/api/sensor/reset")
+def sensor_reset():
+    log.add("ok", device.reset())
     return {"ok": True}
 
 

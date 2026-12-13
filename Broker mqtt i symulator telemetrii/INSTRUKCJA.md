@@ -324,10 +324,21 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
   ./scripts/scada.sh config            # interwał pomiarów 1 s ({"cmd":"set_interval","value":1})
   ```
   Polecenia: `cmd/mode` – `{"mode":"operation|standby|septic_negative","req":…,"approved_by":[…],"seq":…}`; `cmd/config` – `set_interval`, `start`, `stop`. Te same polecenia są w panelu jako presety „SCADA: …” (zaloguj się wtedy jako `nodered-01`).
-- Zakłócenia procesu w panelu (**Otwarte drzwi**, **Awaria wentylatora**, **Awaria nawilżacza**) wywołują alarm parametru: kafelek robi się czerwony, a brama publikuje `evt/alarm` (wejście w alarm i powrót do normy) – widać to w `./scripts/scada.sh sub`.
-- **Czujnik temp. pokazuje 1000°C / 35°C** – przez 10 s kłamie sam czujnik, a sala się nie zmienia. Strażnik AI (<http://localhost:8001>) pisze wtedy „pomiary nie pasują do siebie (awaria czujnika albo atak)”.
-- **Czujnik temp. zawyża o 1,2°C** – przez 30 s wartość wygląda normalnie, ale nie pasuje do wilgotności. Wykrywa to sieć korelacji Strażnika.
-- Parametry sali są powiązane: Δp zależy od nawiewu, a wilgotność od temperatury (`simulator/app/sensor.py`). Przy awarii wentylatora zmieniają się więc wszystkie cztery.
+- Panel sali ma dwie grupy zdarzeń. Po najechaniu na przycisk widać, co się stanie i po czym to rozpoznać:
+  - **ATAK** – celowe zakłócenie jednego urządzenia: atakujący fałszuje odczyt Δp (HVK-01), nawiewu (HVK-03), wilgotności albo temperatury (HVK-02). Zmienia się tylko jeden parametr, a sala fizycznie się nie zmienia. Strażnik AI (<http://localhost:8001>) pisze wtedy „pomiary nie pasują do siebie (awaria czujnika albo atak)”. Atak **Temperatura +1,2°C** mieści się w normie, ale nie pasuje do wilgotności – wykrywa go sieć korelacji Strażnika.
+  - **AWARIA** – prawdziwe zdarzenie w sali: kilka powiązanych parametrów zmienia się naraz, z bezwładnością sali (model w `simulator/app/sensor.py`: Δp zależy od nawiewu, a wilgotność od temperatury). Każda awaria ma własny wzór korelacji:
+
+    | Awaria | Δp | Nawiew | Temperatura | Wilgotność wzgl. |
+    |---|---|---|---|---|
+    | Awaria wentylatora nawiewu | ↓ od razu | ↓ od razu | ↑ w minuty | ↓ (cieplejsze powietrze) |
+    | Zatkany filtr HEPA | ↓ powoli | ↓ powoli | lekko ↑ | ≈ |
+    | Awaria chłodnicy (lato) | ≈ | ≈ | ↑ | lekko ↑ (brak osuszania) |
+    | Awaria nagrzewnicy (zima) | ≈ | ≈ | ↓ | ↑ (chłodniejsze powietrze) |
+    | Otwarte okno (zima) | → 0 od razu | ≈ | ↓ | najpierw ↑, po zamknięciu ↓ poniżej normy |
+
+    Wilgotność względna zależy od temperatury: przy tej samej ilości wody chłodniejsze powietrze ma wyższe RH, a cieplejsze niższe (wzór Magnusa). Dlatego otwarte zimą okno najpierw PODNOSI RH, a spadek widać dopiero po zamknięciu i ponownym ogrzaniu sali.
+  - **Przywróć normalną pracę** kończy ataki od razu, a awarię zamienia w powrót do normy (z bezwładnością sali).
+- Wejście parametru w alarm zmienia kafelek na czerwony, a brama publikuje `evt/alarm` (wejście w alarm i powrót do normy) – widać to w `./scripts/scada.sh sub`.
 - Dashboard → **Access Control → Authorization → File** zawiera statystyki `allow`/`deny`.
 - Klient bez certyfikatu: `./scripts/scada.sh nocert` → `tlsv13 alert certificate required`, w logu brokera `certificate_required`.
 
@@ -442,7 +453,7 @@ Zmienne **Sala** i **Brama** u góry wybierają urządzenie. Panele:
 
 Progi na panelach odpowiadają trybowi sali „operacja”. Po przełączeniu sali w tryb „dyżur” albo „septyczny” brama zmienia wartość zadaną Δp i nawiewu, a progi w dashboardzie zostają takie same.
 
-📸 Do sprawozdania: dashboard po wywołaniu zakłócenia w panelu symulatora (np. **Awaria wentylatora**): spadek nawiewu i Δp, alarmy w tabeli, a przy działającym Strażniku AI także wynik powyżej progu.
+📸 Do sprawozdania: dashboard po wywołaniu zakłócenia w panelu symulatora (np. **AWARIA → Awaria wentylatora nawiewu**): spadek nawiewu i Δp, alarmy w tabeli, a przy działającym Strażniku AI także wynik powyżej progu.
 
 Dashboard jest wczytywany z pliku `historian/grafana/dashboards/sala-operacyjna.json`. Zmiany w przeglądarce nie są zapisywane, więc trwałą zmianę trzeba wprowadzić w pliku. Grafana sama wczyta go ponownie w ciągu kilkunastu sekund.
 

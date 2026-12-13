@@ -306,6 +306,52 @@ function buildPresets() {
   }
 }
 
+// ------------------------------------------------------------------ ataki i awarie
+function buildScenarios() {
+  const groups = [["attackButtons", D.scenarios.attacks], ["failureButtons", D.scenarios.failures]];
+  for (const [boxId, list] of groups) {
+    for (const sc of list) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn ghost disturb";
+      b.textContent = sc.label;
+      b.dataset.tip = (sc.device ? `Cel: ${sc.device}\n` : "") + sc.tip;
+      b.setAttribute("aria-describedby", "tip");
+      b.addEventListener("click", () => api("/api/sensor/disturb", { kind: sc.kind }).then(poll).catch(() => {}));
+      for (const ev of ["mouseenter", "focus"]) b.addEventListener(ev, () => showTip(b));
+      for (const ev of ["mouseleave", "blur"]) b.addEventListener(ev, hideTip);
+      $(boxId).append(b);
+    }
+  }
+}
+
+function showTip(el) {
+  const tip = $("tip");
+  tip.textContent = el.dataset.tip;
+  tip.className = "tip " + (el.closest(".attack") ? "attack" : "failure");
+  tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+  const top = r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8;   // nad przyciskiem, a gdy brak miejsca – pod
+  tip.style.left = `${left + window.scrollX}px`;
+  tip.style.top = `${top + window.scrollY}px`;
+}
+
+function hideTip() { $("tip").hidden = true; }
+
+const ACTIVE = { attack: "ATAK", failure: "AWARIA", recovery: "powrót do normy" };
+
+function renderActive(list) {
+  const box = $("activeEvents");
+  box.replaceChildren(...(list || []).map((e) => {
+    const s = document.createElement("span");
+    s.className = "ev " + e.type;
+    s.textContent = `${ACTIVE[e.type]}: ${e.label}` + (e.left != null ? ` · ${Math.max(0, e.left)} s` : "");
+    return s;
+  }));
+  if (!box.children.length) box.textContent = "Brak aktywnych zdarzeń";
+}
+
 // ------------------------------------------------------------------ polling
 async function poll() {
   try {
@@ -314,6 +360,7 @@ async function poll() {
     lastState = st;
     renderConn(st.mqtt);
     renderSensor(st.sensor, st.mqtt);
+    renderActive(st.sensor.active);
     renderEvents(st.events);
     drawChart(st.history, st.sensor);
   } catch (_) {
@@ -361,8 +408,8 @@ async function init() {
     await api("/api/sensor/once").catch(() => {});
     poll();
   });
-  document.querySelectorAll(".disturb").forEach((b) => b.addEventListener("click", () =>
-    api("/api/sensor/disturb", { kind: b.dataset.kind }).then(poll).catch(() => {})));
+  buildScenarios();
+  $("btnReset").addEventListener("click", () => api("/api/sensor/reset").then(poll).catch(() => {}));
   $("btnPublish").addEventListener("click", () => api("/api/publish", {
     topic: $("pubTopic").value, payload: $("pubPayload").value,
     qos: Number($("pubQos").value), retain: $("pubRetain").checked,
