@@ -197,6 +197,15 @@ app = FastAPI(title="Symulator bramy GW-HVK sali operacyjnej")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def no_stale_panel(request, call_next):
+    """Panel zawsze pyta serwer o aktualne pliki (po przebudowie obrazu przeglądarka nie bierze starych z cache)."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # ---------------------------------------------------------------- modele żądań
 class ConnectReq(BaseModel):
     host: str = Field(min_length=1, max_length=253)
