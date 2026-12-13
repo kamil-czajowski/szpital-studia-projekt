@@ -325,8 +325,8 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
   ```
   Polecenia: `cmd/mode` – `{"mode":"operation|standby|septic_negative","req":…,"approved_by":[…],"seq":…}`; `cmd/config` – `set_interval`, `start`, `stop`. Te same polecenia są w panelu jako presety „SCADA: …” (zaloguj się wtedy jako `nodered-01`).
 - Panel sali ma dwie grupy zdarzeń. Po najechaniu na przycisk widać, co się stanie i po czym to rozpoznać:
-  - **ATAK** – celowe zakłócenie jednego urządzenia: atakujący fałszuje odczyt Δp (HVK-01), nawiewu (HVK-03), wilgotności albo temperatury (HVK-02). Zmienia się tylko jeden parametr, a sala fizycznie się nie zmienia. Strażnik AI (<http://localhost:8001>) pisze wtedy „pomiary nie pasują do siebie (awaria czujnika albo atak)”. Atak **Temperatura +1,2°C** mieści się w normie, ale nie pasuje do wilgotności – wykrywa go sieć korelacji Strażnika.
-  - **AWARIA** – prawdziwe zdarzenie w sali: kilka powiązanych parametrów zmienia się naraz, z bezwładnością sali (model w `simulator/app/sensor.py`: Δp zależy od nawiewu, a wilgotność od temperatury). Każda awaria ma własny wzór korelacji:
+  - **ATAK** – celowe zakłócenie jednego urządzenia: atakujący fałszuje odczyt Δp (HVK-01), nawiewu (HVK-03), wilgotności albo temperatury (HVK-02). Zmienia się tylko jeden parametr, a sala fizycznie się nie zmienia. Strażnik AI (<http://localhost:8001> i góra dashboardu w Grafanie) pisze wtedy, który odczyt jest fałszywy, np. „ATAK: fałszywy odczyt Δp (HVK-01)”, i co zrobić. Atak **Temperatura +1,2°C** mieści się w normie, ale nie pasuje do wilgotności – wykrywa go sieć korelacji Strażnika.
+  - **AWARIA** – prawdziwe zdarzenie w sali: kilka powiązanych parametrów zmienia się naraz, z bezwładnością sali (model w `simulator/app/sensor.py`: Δp zależy od nawiewu, a wilgotność od temperatury). Każda awaria ma własny wzór korelacji, po którym Strażnik AI ją nazywa. Wentylator i okno rozpoznaje od razu, a filtr, chłodnicę i nagrzewnicę po 20–60 s:
 
     | Awaria | Δp | Nawiew | Temperatura | Wilgotność wzgl. |
     |---|---|---|---|---|
@@ -359,6 +359,7 @@ Skrypt odtwarza kolejność z `test-HVK01/post-mtls-acl/` (brama `gw-hvk-01` seq
 | Hasło z `.env` nie działa (MQTT lub Dashboard) | Hasło zmieniono po pierwszym starcie brokera: `docker compose down -v && docker compose up -d`. |
 | `bind source path does not exist: .../certs/ca.crt` | Najpierw `./scripts/generate-certs.sh`. Jeśli pliki istnieją, a błąd nadal występuje, ponów `docker compose up -d` (Docker Desktop czasem odświeża widok katalogu z opóźnieniem). |
 | `bind source path does not exist: .../ai-guard-01.crt` albo `Broker odrzucił subskrypcję` w `docker logs ai-guard` | Lab był uruchomiony przed dodaniem Strażnika AI. Dogeneruj certyfikat i wczytaj nowe ACL: `docker compose down && ./scripts/generate-certs.sh && docker compose up -d --build`. |
+| Monit Strażnika AI w Grafanie pokazuje „brak danych”, a jego panel <http://localhost:8001> działa | Telegraf działa jeszcze ze starą konfiguracją. Po pobraniu zmian: `docker compose up -d --build && docker compose restart telegraf`. |
 | `emqx-broker` nie jest `healthy` | `docker compose logs emqx` — najczęściej błąd w `emqx.conf` lub `acl.conf` (każda reguła musi kończyć się kropką). |
 | Wireshark: „Couldn't run dumpcap” / brak uprawnień | Wyloguj się i zaloguj ponownie (grupa `wireshark`) albo użyj `./scripts/capture-to-file.sh plain`, a potem `wireshark captures/<plik>.pcap` (otwarcie pliku nie wymaga uprawnień). |
 | Wireshark pusty | Ruch pojawia się dopiero po akcji w panelu. Przy TLS najpierw uruchom skrypt, potem kliknij **Połącz**. |
@@ -413,9 +414,9 @@ Koszyk `telemetria`, organizacja `smartmed`, domyślna retencja 30 dni. Tagi poc
 | Measurement | Temat | Pola | Tagi |
 |---|---|---|---|
 | `telemetry` | `…/tele/<metryka>` | `v` (wartość), `seq` | `zone`, `room`, `device`, `metric`, `unit`, `quality` |
-| `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `detail`, `src` (Strażnik AI) | `zone`, `room`, `device`, `event` |
+| `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `diagnosis`, `title`, `detail`, `advice`, `status`, `todo`, `src` (Strażnik AI) | `zone`, `room`, `device`, `event` |
 | `device_state` | `…/state` | `value` = `online`/`offline` | `zone`, `room`, `device` |
-| `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `kmeans` (stan sali), `correlation` (zgodność czujników), `anomaly`, `seq` | `zone`, `room`, `device`, `metric`, `src` |
+| `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `kmeans` (stan sali), `correlation` (zgodność czujników), `anomaly`, `seq`, `status` (co się dzieje w sali), `todo` (co zrobić) | `zone`, `room`, `device`, `metric`, `src` |
 
 Czas punktu to chwila odbioru przez historiana, a nie pole `ts` z wiadomości. Dzięki temu podrobiona wiadomość nie może wpisać się w przeszłość ani w przyszłość.
 
@@ -446,14 +447,15 @@ Zmienne **Sala** i **Brama** u góry wybierają urządzenie. Panele:
 
 | Sekcja | Co pokazuje |
 |---|---|
+| Góra dashboardu | monit Strażnika AI: co się dzieje w sali (zielony – praca normalna, fioletowy – atak, czerwony – awaria, niebieski – zmiana trybu), co zrobić i czy kontener `ai-guard` działa |
 | Stan bieżący | stan bramy (ONLINE/OFFLINE z LWT) i ostatnie wartości 4 parametrów; kolor = poza/w paśmie alarmowym |
-| Przebiegi parametrów sali | wykresy Δp, temperatury, wilgotności i nawiewu z progami alarmu (linie przerywane); przerwa w danych > 10 s jest widoczna jako dziura w linii |
+| Przebiegi parametrów sali | wykresy Δp, temperatury, wilgotności i nawiewu z progami alarmu (linie przerywane); przerwa w danych > 10 s jest widoczna jako dziura w linii; czas ataku jest zaznaczony na fioletowo, a awarii i innych alarmów na czerwono (włączniki **Ataki** i **Awarie i inne alarmy** u góry) |
 | Zdarzenia bramy i ciągłość danych | tabela `evt/alarm`; liczba wiadomości na minutę (norma 30 na metrykę, 120 razem); liczniki powtórzonych/cofniętych numerów `seq` (replay, wstrzyknięcie) i luk w numeracji (zgubione wiadomości) |
-| Strażnik AI (etap 5) | stan sali jak lampka w panelu Strażnika („Praca normalna” albo przyczyny trwających alarmów) i stan kontenera `ai-guard`; wyniki obu modeli: stan (K-means) i zgodność czujników (sieć korelacji), alarm > 1; tabela alarmów z przyczyną, opisem i wartościami próbki, „koniec” = alarm zamknięty. Dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
+| Strażnik AI (etap 5) | wyniki obu modeli, które wykrywają anomalie: stan (K-means) i zgodność czujników (sieć korelacji), alarm > 1; tabela alarmów: zdarzenie, opis, co zrobić i wartości próbki, „koniec” = alarm zamknięty. Dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
 
 Progi na panelach odpowiadają trybowi sali „operacja”. Po przełączeniu sali w tryb „dyżur” albo „septyczny” brama zmienia wartość zadaną Δp i nawiewu, a progi w dashboardzie zostają takie same.
 
-📸 Do sprawozdania: dashboard po wywołaniu zakłócenia w panelu symulatora (np. **AWARIA → Awaria wentylatora nawiewu**): spadek nawiewu i Δp, alarmy w tabeli, a przy działającym Strażniku AI także wynik powyżej progu.
+📸 Do sprawozdania: dashboard po wywołaniu zakłócenia w panelu symulatora (np. **AWARIA → Awaria wentylatora nawiewu**): czerwony monit u góry, spadek nawiewu i Δp, czerwone pasmo na wykresach i alarm w tabeli Strażnika.
 
 Dashboard jest wczytywany z pliku `historian/grafana/dashboards/sala-operacyjna.json`. Zmiany w przeglądarce nie są zapisywane, więc trwałą zmianę trzeba wprowadzić w pliku. Grafana sama wczyta go ponownie w ciągu kilkunastu sekund.
 

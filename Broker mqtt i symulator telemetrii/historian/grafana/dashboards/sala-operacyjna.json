@@ -25,7 +25,7 @@
     ]
   },
   "schemaVersion": 41,
-  "version": 2,
+  "version": 4,
   "links": [],
   "annotations": {
     "list": [
@@ -40,6 +40,34 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "name": "Ataki",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb-historian"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#8F5BD6",
+        "target": {
+          "refId": "Anno",
+          "query": "import \"contrib/tomhollingworth/events\"\n\nfrom(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.title and r.src == \"${room}/${device}\" and (r.cause == \"attack\" or r.cause == \"old_seq\"))\n  |> group(columns: [\"title\"])\n  |> sort(columns: [\"_time\"])\n  |> events.duration(unit: 1ms, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.state == \"ALARM\")\n  |> map(fn: (r) => ({time: r._time, timeEnd: time(v: int(v: r._time) + r.duration * 1000000), text: r.title + \": \" + r.detail}))\n  |> group()"
+        }
+      },
+      {
+        "name": "Awarie i inne alarmy",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb-historian"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "red",
+        "target": {
+          "refId": "Anno",
+          "query": "import \"contrib/tomhollingworth/events\"\n\nfrom(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.title and r.src == \"${room}/${device}\" and (r.cause == \"failure\" or r.cause == \"anomaly\" or r.cause == \"mismatch\" or r.cause == \"bad_value\" or r.cause == \"no_data\"))\n  |> group(columns: [\"title\"])\n  |> sort(columns: [\"_time\"])\n  |> events.duration(unit: 1ms, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.state == \"ALARM\")\n  |> map(fn: (r) => ({time: r._time, timeEnd: time(v: int(v: r._time) + r.duration * 1000000), text: r.title + \": \" + r.detail}))\n  |> group()"
+        }
       }
     ]
   },
@@ -85,6 +113,216 @@
   },
   "panels": [
     {
+      "type": "stat",
+      "id": 20,
+      "title": "Strażnik AI – co się dzieje w sali",
+      "description": "To samo co lampka w panelu Strażnika (http://localhost:8001): „Praca normalna” albo wszystkie trwające alarmy. Fioletowy = atak (fałszywy odczyt jednego urządzenia), czerwony = awaria w sali lub problem z danymi, niebieski = zmieniony tryb sali. Szczegóły są w tabeli „Alarmy Strażnika AI”.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 11,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "// ostatni wpis Strażnika o tej sali: przy każdej próbce (ai_score) albo przy alarmie (event), np. „brak danych”\nsamples = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"ai_score\" and r._field == \"status\" and r.src == \"${room}/${device}\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: r._value}))\n\nalarms = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and (r._field == \"src\" or r._field == \"status\"))\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.status and r.src == \"${room}/${device}\")\n  |> map(fn: (r) => ({_time: r._time, _value: r.status}))\n\nunion(tables: [samples, alarms])\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> tail(n: 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "brak danych",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^Praca normalna/",
+                "result": {
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^(MOŻLIWY )?ATAK/",
+                "result": {
+                  "color": "#8F5BD6",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/^TRYB/",
+                "result": {
+                  "color": "blue",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "/./",
+                "result": {
+                  "color": "red",
+                  "index": 3
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^_?[Vv]alue$/"
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 22
+        },
+        "colorMode": "background"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 22,
+      "title": "Co zrobić",
+      "description": "Zalecenie Strażnika do trwających alarmów. Strażnik tylko ostrzega, sam niczego nie przełącza.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 9,
+        "x": 11,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "// ostatni wpis Strażnika o tej sali: przy każdej próbce (ai_score) albo przy alarmie (event), np. „brak danych”\nsamples = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"ai_score\" and r._field == \"todo\" and r.src == \"${room}/${device}\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, _value: r._value}))\n\nalarms = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and (r._field == \"src\" or r._field == \"todo\"))\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.todo and r.src == \"${room}/${device}\")\n  |> map(fn: (r) => ({_time: r._time, _value: r.todo}))\n\nunion(tables: [samples, alarms])\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> tail(n: 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "brak danych",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^_?[Vv]alue$/"
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 15
+        },
+        "colorMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "id": 21,
+      "title": "Strażnik AI (state)",
+      "description": "Stan kontenera ai-guard (temat smartmed/mon/…/ai-guard-01/state, retained + LWT).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device_state\" and r.device == \"ai-guard-01\")\n  |> group()\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "online": {
+                  "text": "ONLINE",
+                  "color": "green",
+                  "index": 0
+                },
+                "offline": {
+                  "text": "OFFLINE",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "noValue": "nie działa"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^_?[Vv]alue$/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
       "type": "row",
       "id": 1,
       "title": "Sala ${room} · brama ${device} — stan bieżący",
@@ -93,7 +331,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 4
       },
       "panels": []
     },
@@ -110,7 +348,7 @@
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 1
+        "y": 5
       },
       "targets": [
         {
@@ -184,7 +422,7 @@
         "h": 5,
         "w": 5,
         "x": 4,
-        "y": 1
+        "y": 5
       },
       "targets": [
         {
@@ -252,7 +490,7 @@
         "h": 5,
         "w": 5,
         "x": 9,
-        "y": 1
+        "y": 5
       },
       "targets": [
         {
@@ -320,7 +558,7 @@
         "h": 5,
         "w": 5,
         "x": 14,
-        "y": 1
+        "y": 5
       },
       "targets": [
         {
@@ -388,7 +626,7 @@
         "h": 5,
         "w": 5,
         "x": 19,
-        "y": 1
+        "y": 5
       },
       "targets": [
         {
@@ -452,7 +690,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 6
+        "y": 10
       },
       "panels": []
     },
@@ -469,7 +707,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 7
+        "y": 11
       },
       "targets": [
         {
@@ -545,7 +783,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 7
+        "y": 11
       },
       "targets": [
         {
@@ -621,7 +859,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 15
+        "y": 19
       },
       "targets": [
         {
@@ -697,7 +935,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 15
+        "y": 19
       },
       "targets": [
         {
@@ -769,7 +1007,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 27
       },
       "panels": []
     },
@@ -786,7 +1024,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 28
       },
       "targets": [
         {
@@ -901,7 +1139,7 @@
         "h": 9,
         "w": 8,
         "x": 12,
-        "y": 24
+        "y": 28
       },
       "targets": [
         {
@@ -957,7 +1195,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 24
+        "y": 28
       },
       "targets": [
         {
@@ -1019,7 +1257,7 @@
         "h": 5,
         "w": 4,
         "x": 20,
-        "y": 28
+        "y": 32
       },
       "targets": [
         {
@@ -1071,181 +1309,28 @@
     {
       "type": "row",
       "id": 17,
-      "title": "Strażnik AI (etap 5, edge-ai) — stan, wyniki modeli i alarmy",
+      "title": "Strażnik AI (etap 5, edge-ai) — wyniki modeli i historia alarmów",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 37
       },
       "panels": []
-    },
-    {
-      "type": "stat",
-      "id": 20,
-      "title": "Strażnik AI – stan sali",
-      "description": "To samo co lampka w panelu Strażnika (http://localhost:8001): „Praca normalna” albo przyczyny alarmów trwających od ostatniego „koniec” (Strażnik zamyka alarm po serii normalnych próbek). Opisy i wartości próbek są w tabeli „Alarmy Strażnika AI”.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "influxdb-historian"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 18,
-        "x": 0,
-        "y": 34
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "influxdb",
-            "uid": "influxdb-historian"
-          },
-          "refId": "A",
-          "query": "import \"array\"\n\nevents = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n\nended = events\n  |> filter(fn: (r) => r.state == \"OK\")\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> findColumn(fn: (key) => true, column: \"_time\")\nsince = if length(arr: ended) > 0 then ended[0] else 1970-01-01T00:00:00Z\nactive = events\n  |> filter(fn: (r) => r.state == \"ALARM\" and r._time > since)\n  |> unique(column: \"cause\")\n  |> keep(columns: [\"cause\"])\ncauses = active |> findColumn(fn: (key) => true, column: \"cause\")\n\nif length(arr: causes) > 0 then active else array.from(rows: [{cause: \"normal\"}])"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "normal": {
-                  "text": "Praca normalna",
-                  "color": "green",
-                  "index": 0
-                },
-                "anomaly": {
-                  "text": "ALARM: anomalia procesu (model AI)",
-                  "color": "red",
-                  "index": 1
-                },
-                "mismatch": {
-                  "text": "ALARM: pomiary nie pasują do siebie (awaria czujnika albo atak)",
-                  "color": "red",
-                  "index": 2
-                },
-                "no_data": {
-                  "text": "ALARM: brak danych z bramy",
-                  "color": "red",
-                  "index": 3
-                },
-                "bad_value": {
-                  "text": "ALARM: niemożliwa albo uszkodzona wartość",
-                  "color": "red",
-                  "index": 4
-                },
-                "old_seq": {
-                  "text": "ALARM: powtórzony albo stary numer seq (możliwe wstrzyknięcie)",
-                  "color": "red",
-                  "index": 5
-                }
-              }
-            }
-          ],
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "red"
-          },
-          "noValue": "brak danych"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "values": true,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "/^cause$/"
-        },
-        "textMode": "value",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "vertical",
-        "wideLayout": true,
-        "text": {
-          "valueSize": 18
-        }
-      }
-    },
-    {
-      "type": "stat",
-      "id": 21,
-      "title": "Strażnik AI (state)",
-      "description": "Stan kontenera ai-guard (temat smartmed/mon/…/ai-guard-01/state, retained + LWT).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "influxdb-historian"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 18,
-        "y": 34
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "influxdb",
-            "uid": "influxdb-historian"
-          },
-          "refId": "A",
-          "query": "from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device_state\" and r.device == \"ai-guard-01\")\n  |> group()\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "online": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 0
-                },
-                "offline": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 1
-                }
-              }
-            }
-          ],
-          "noValue": "nie działa"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "/^_value$/"
-        },
-        "textMode": "value",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
     },
     {
       "type": "timeseries",
       "id": 18,
       "title": "Wyniki modeli Strażnika (wynik / próg)",
-      "description": "Strażnik ma dwa modele. Stan (K-means): jak daleko próbka jest od normalnej pracy sali. Zgodność (sieć korelacji): czy czujniki pasują do siebie – sieć przewiduje każdy parametr z pozostałych. Powyżej 1 (przerywana linia) próbka jest nietypowa; alarm wynika z wyższego z dwóch wyników. Oba wyniki są zapisywane od aktualizacji Telegrafa, wcześniejsze próbki mają tylko wspólny wynik.",
+      "description": "Dwa modele, które wykrywają problem. Stan (K-means): jak daleko próbka jest od normalnej pracy sali. Zgodność (sieć korelacji): czy czujniki pasują do siebie – sieć przewiduje każdy parametr z pozostałych. Powyżej 1 (przerywana linia) próbka jest nietypowa. Wtedy trzeci model (sieć zdarzeń) rozpoznaje, który to atak albo awaria.",
       "datasource": {
         "type": "influxdb",
         "uid": "influxdb-historian"
       },
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 8,
+        "w": 24,
         "x": 0,
         "y": 38
       },
@@ -1302,8 +1387,8 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "kmeans"
+              "id": "byRegexp",
+              "options": "/kmeans/"
             },
             "properties": [
               {
@@ -1321,8 +1406,8 @@
           },
           {
             "matcher": {
-              "id": "byName",
-              "options": "correlation"
+              "id": "byRegexp",
+              "options": "/correlation/"
             },
             "properties": [
               {
@@ -1355,16 +1440,16 @@
       "type": "table",
       "id": 19,
       "title": "Alarmy Strażnika AI",
-      "description": "Zdarzenia z tematu smartmed/mon/…/ai-guard-01/evt/alarm dotyczące tej sali, opisane tak jak w historii alarmów Strażnika (http://localhost:8001). „koniec” = Strażnik zamknął alarm po serii normalnych próbek. Próbka = wartości 4 parametrów w chwili alarmu.",
+      "description": "Zdarzenia z tematu smartmed/mon/…/ai-guard-01/evt/alarm dotyczące tej sali, opisane tak jak w historii alarmów Strażnika (http://localhost:8001). „koniec” = pomiary wróciły do normy albo przestały wskazywać na to zdarzenie. Próbka = wartości 4 parametrów w chwili alarmu.",
       "datasource": {
         "type": "influxdb",
         "uid": "influxdb-historian"
       },
       "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 38
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 46
       },
       "targets": [
         {
@@ -1373,7 +1458,7 @@
             "uid": "influxdb-historian"
           },
           "refId": "A",
-          "query": "import \"strings\"\n\nfrom(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> map(fn: (r) => {\n      parts = strings.splitN(v: r.detail, t: \" [\", i: 2)\n      return {r with\n        detail: parts[0],\n        sample: if length(arr: parts) > 1 then strings.trimSuffix(v: parts[1], suffix: \"]\") else \"\"}\n    })\n  |> keep(columns: [\"_time\", \"state\", \"cause\", \"detail\", \"sample\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
+          "query": "import \"strings\"\n\nfrom(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> map(fn: (r) => {\n      parts = strings.splitN(v: r.detail, t: \" [\", i: 2)\n      return {r with\n        title: if exists r.title then r.title else r.cause,  // starsze wpisy mają tylko kod przyczyny\n        advice: if exists r.advice and r.state == \"ALARM\" then r.advice else \"–\",\n        detail: parts[0],\n        sample: if length(arr: parts) > 1 then strings.trimSuffix(v: parts[1], suffix: \"]\") else \"–\"}\n    })\n  |> keep(columns: [\"_time\", \"state\", \"title\", \"detail\", \"advice\", \"sample\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
         }
       ],
       "transformations": [
@@ -1383,15 +1468,17 @@
             "indexByName": {
               "_time": 0,
               "state": 1,
-              "cause": 2,
+              "title": 2,
               "detail": 3,
-              "sample": 4
+              "advice": 4,
+              "sample": 5
             },
             "renameByName": {
               "_time": "Czas",
               "state": "Stan",
-              "cause": "Przyczyna",
+              "title": "Zdarzenie",
               "detail": "Opis",
+              "advice": "Co zrobić",
               "sample": "Próbka"
             }
           }
@@ -1446,12 +1533,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Przyczyna"
+              "options": "Zdarzenie"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 260
+                "value": 315
               },
               {
                 "id": "mappings",
@@ -1480,8 +1567,44 @@
                         "index": 4
                       }
                     }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "/^(MOŻLIWY )?ATAK/",
+                      "result": {
+                        "color": "#8F5BD6",
+                        "index": 10
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "/^TRYB/",
+                      "result": {
+                        "color": "blue",
+                        "index": 11
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "/^(AWARIA|BŁĘDNY|BRAK|NIEZNANE)/",
+                      "result": {
+                        "color": "red",
+                        "index": 12
+                      }
+                    }
                   }
                 ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
               }
             ]
           },
@@ -1494,6 +1617,13 @@
               {
                 "id": "custom.inspect",
                 "value": true
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
               }
             ]
           },
@@ -1505,7 +1635,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 170
+                "value": 160
               },
               {
                 "id": "unit",
@@ -1525,7 +1655,37 @@
               },
               {
                 "id": "custom.width",
-                "value": 270
+                "value": 215
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Co zrobić"
+            },
+            "properties": [
+              {
+                "id": "custom.inspect",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
               }
             ]
           }

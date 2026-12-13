@@ -12,17 +12,16 @@ from pathlib import Path
 
 import numpy as np
 
-from .lab_room import DT_SECONDS, METRICS as RAW_FEATURES, LabRoom, normal_run
+from .lab_room import ATTACKS, DT_SECONDS, FAILURES, METRICS as RAW_FEATURES, LabRoom, normal_run
 
 DELTA_FEATURES = ["d_dp_pa", "d_t_c", "d_rh_pct", "d_flow_m3h"]
 FEATURES = RAW_FEATURES + DELTA_FEATURES
 BASE_TIME = datetime(2026, 12, 1, tzinfo=timezone.utc)
-DP, T, RH, FLOW = range(4)
+DP = RAW_FEATURES.index("dp_pa")
 
-# Real faults of the room, then false measurements. In the last two every single value
-# still looks normal; only the relation between the sensors is broken.
-SCENARIOS = ["door_open", "fan_failure", "humidifier_failure",
-             "spoofed_pressure", "false_temperature", "biased_temperature", "hidden_airflow_drop"]
+# Every attack and failure from the simulator panel, plus an attack that hides a real problem:
+# airflow drops by 8%, and the attacker replays old pressure readings. Each value still looks normal.
+SCENARIOS = ATTACKS + FAILURES + ["hidden_airflow_drop"]
 EPISODES_PER_SCENARIO = 10
 
 
@@ -43,32 +42,23 @@ def long_normal_features(seed: int, length: int) -> np.ndarray:
     return features(normal_run(seed, length))
 
 
-def _fault_episode(scenario: str, length: int, onset: int) -> list[list[float]]:
-    """Normal operation, then a fault that lasts until the end of the episode."""
+def _event_episode(scenario: str, onset: int) -> list[list[float]]:
+    """Normal operation, then one event; the episode ends together with the event."""
     room = LabRoom()
-    params = room.params
     values = [room.read() for _ in range(onset)]
-    lost_airflow, heat, moisture = random.uniform(900, 1200), random.uniform(2.5, 3.5), random.uniform(14, 18)
-    for i in range(onset, length):
-        if scenario == "door_open":
-            room.device.door_open_until = float("inf")
-        elif scenario == "fan_failure":
-            params["flow_m3h"].value, params["t_c"].value = 2400.0 - lost_airflow, 20.0 + heat
-        elif scenario == "humidifier_failure":
-            params["rh_pct"].value = 50.0 + moisture
-        elif scenario == "hidden_airflow_drop":
-            params["flow_m3h"].value = 2400.0 * 0.92
+    if scenario == "hidden_airflow_drop":
+        for i in range(30):
+            room.params["flow_m3h"].value = 2400.0 * 0.92
+            sample = room.read()
+            sample[DP] = values[i % onset][DP]
+            values.append(sample)
+        return values
+    room.press(scenario)
+    while True:
         sample = room.read()
-        if scenario == "spoofed_pressure":       # stage 4: +2 Pa published instead of the real value
-            sample[DP] = 2.0
-        elif scenario == "false_temperature":
-            sample[T] = 35.0
-        elif scenario == "biased_temperature":   # sensor reads 1.2°C too much
-            sample[T] = round(sample[T] + 1.2, 2)
-        elif scenario == "hidden_airflow_drop":  # airflow is 8% down, attacker replays old pressure readings
-            sample[DP] = values[i - onset][DP]
+        if not room.device.forged and not room.device.failure:
+            return values
         values.append(sample)
-    return values
 
 
 def _rows(values, episode_id: str, scenario: str, onset: int, start_offset: int) -> list[dict]:
@@ -113,11 +103,10 @@ def generate_splits(output_dir: Path, seed: int = 20261212, length: int = 150) -
         add("validation", normal(), f"validation-normal-{i:02d}")
     for i in range(6):
         add("test", normal(), f"test-normal-{i:02d}")
-    onset = fault_length = max(10, length // 5)
+    onset = max(10, length // 5)
     for scenario in SCENARIOS:
         for i in range(EPISODES_PER_SCENARIO):
-            add("test", _fault_episode(scenario, onset + fault_length, onset), f"test-{scenario}-{i:02d}",
-                scenario, onset)
+            add("test", _event_episode(scenario, onset), f"test-{scenario}-{i:02d}", scenario, onset)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     _write_csv(output_dir / "train_normal.csv", splits["train"])

@@ -1,6 +1,6 @@
 # Smart-Med – Edge AI / TinyML (Strażnik AI)
 
-Moduł wykrywa anomalie w telemetrii HVAC sali operacyjnej (HVK). Działa w naszym laboratorium jako kontener `ai-guard`: czyta pomiary z brokera EMQX przez mTLS, ocenia je dwoma modelami INT8 i zgłasza alarm. K-means sprawdza, czy stan sali jest typowy, a mała sieć neuronowa, czy czujniki do siebie pasują. Strażnik jest **nadzorczy**: ostrzega, ale nie steruje wentylacją ani nastawami procesu.
+Moduł wykrywa anomalie w telemetrii HVAC sali operacyjnej (HVK). Działa w naszym laboratorium jako kontener `ai-guard`: czyta pomiary z brokera EMQX przez mTLS, ocenia je trzema modelami INT8 i zgłasza alarm: który to atak albo która awaria i co zrobić. Te same komunikaty widać w Grafanie. Strażnik jest **nadzorczy**: ostrzega, ale nie steruje wentylacją ani nastawami procesu.
 
 ## Uruchomienie w laboratorium (Docker)
 
@@ -15,58 +15,69 @@ docker compose up -d --build
 
 1. Otwórz panel symulatora <http://localhost:8000>, kliknij **Połącz**, a potem **Start**.
 2. Otwórz panel Strażnika <http://localhost:8001>. Po chwili pokaże „Praca normalna”.
-3. W panelu symulatora wywołaj zakłócenie (drzwi, wentylator albo nawilżacz). Strażnik zgłosi alarm przy najbliższym pomiarze i napisze, na co to wygląda.
-4. Kliknij **Czujnik temp. pokazuje 1000°C** albo **35°C**. Strażnik napisze, że pomiary nie pasują do siebie, i poda temperaturę, która wynika z pozostałych czujników.
-5. Kliknij **Czujnik temp. zawyża o 1,2°C**. Wartość wygląda normalnie, ale nie zgadza się z wilgotnością, więc sieć i tak ją wyłapie.
-6. Kliknij **Stop**. Po 10 sekundach pojawi się alarm „brak danych z bramy”.
+3. W panelu symulatora kliknij dowolny **ATAK**, np. **Δp ≈ 0 Pa**. Strażnik przy najbliższym pomiarze napisze, który odczyt jest fałszywy i jaka wartość wynika z pozostałych czujników.
+4. Kliknij dowolną **AWARIĘ**. Wentylator i okno Strażnik rozpozna od razu, a filtr, chłodnicę i nagrzewnicę po 20–60 s, bo psują salę powoli.
+5. Otwórz Grafanę <http://localhost:3000>. Na górze jest to samo: co się dzieje w sali i co zrobić. Na wykresach czas ataku jest fioletowy, a awarii czerwony.
+6. Kliknij **Stop**. Po 10 sekundach pojawi się alarm „BRAK DANYCH z bramy”.
 
 Alarmy są też w logu: `docker logs -f ai-guard`.
 
-| Alarm | Kiedy |
+| Alarm (`cause`) | Kiedy |
 |---|---|
-| Anomalia procesu | stan sali jest nietypowy, ale czujniki do siebie pasują (`anomaly_score` > 1) |
-| Pomiary nie pasują do siebie | czujnik pokazuje co innego, niż wynika z pozostałych: awaria czujnika albo atak |
-| Brak danych z bramy | brak kompletnej próbki od ponad 10 s |
-| Niemożliwa albo uszkodzona wartość | wartość spoza zakresu czujnika, `q` inne niż `good`, błędny JSON |
-| Powtórzony albo stary numer `seq` | możliwe wstrzyknięcie lub powtórzenie wiadomości |
+| ATAK: fałszywy odczyt Δp, temperatury, wilgotności albo nawiewu (`attack`) | jeden czujnik pokazuje co innego, niż wynika z pozostałych |
+| AWARIA: wentylator, filtr HEPA, chłodnica, nagrzewnica, otwarte okno (`failure`) | kilka parametrów zmienia się razem, tak jak przy tej awarii |
+| TRYB: dyżur albo septyczny (`mode`) | ktoś zmienił tryb sali |
+| NIEZNANE ZDARZENIE (`anomaly`, `mismatch`) | modele widzą anomalię, ale nie przypomina ona żadnego znanego zdarzenia |
+| BŁĘDNY ODCZYT (`bad_value`) | wartość spoza zakresu czujnika, `q` inne niż `good`, błędny JSON |
+| MOŻLIWY ATAK: powtórzony albo stary numer `seq` (`old_seq`) | ktoś mógł wstrzyknąć albo powtórzyć wiadomość |
+| BRAK DANYCH z bramy (`no_data`) | brak kompletnej próbki od ponad 10 s |
 
-Nagła zmiana włącza alarm od razu, powolna po 3 próbkach z rzędu (6 s). Alarm kończy się po 3 normalnych próbkach z rzędu. Luka w numerach `seq` to tylko ostrzeżenie w logu.
+Kilka alarmów może trwać naraz, np. awaria wentylatora i fałszywe Δp, które ją ukrywa. Alarm o ataku kończy się po 3 normalnych próbkach (6 s), a o awarii po 30 (1 min), bo sala wraca do normy powoli. Luka w numerach `seq` to tylko ostrzeżenie w logu.
 
 Strażnik publikuje w `smartmed/mon/serwerownia-ot/ai-guard-01/`:
 
 ```text
-ai/anomaly_score   {"ts":"…","v":0.27,"u":"x_threshold","q":"good","seq":42,"src":"or1/gw-hvk-01","anomaly":false,"kmeans":0.09,"correlation":0.27}
-evt/alarm          {"ts":"…","src":"or1/gw-hvk-01","state":"ALARM","cause":"mismatch","detail":"temperatura 20 → 35 °C, a z pozostałych czujników wychodzi 20 °C […]"}
+ai/anomaly_score   {"ts":"…","v":6.4,"u":"x_threshold","q":"good","seq":42,"src":"or1/gw-hvk-01","anomaly":true,"kmeans":3.1,"correlation":6.4,
+                    "status":"ATAK: fałszywy odczyt Δp (HVK-01)","todo":"Sprawdź drzwi sali. […]"}
+evt/alarm          {"ts":"…","src":"or1/gw-hvk-01","state":"ALARM","cause":"attack","diagnosis":"false_dp_pa","title":"ATAK: fałszywy odczyt Δp (HVK-01)",
+                    "detail":"Δp 1.5 Pa, a z pozostałych czujników wychodzi 15 Pa […]","advice":"Sprawdź drzwi sali. […]","status":"…","todo":"…"}
 state              "online" / "offline" (LWT, retained)
 ```
 
-`cause` to jedna z wartości: `anomaly`, `mismatch`, `bad_value`, `old_seq`, `no_data`.
+`title` i `advice` dotyczą jednego alarmu, a `status` i `todo` wszystkiego, co właśnie trwa w sali.
 
-## Awaria w sali czy fałszywy pomiar?
+## Skąd Strażnik wie, co się stało?
 
-Rozstrzyga **sieć korelacji** (`guard/correlation.py`). Każdy czujnik ma małą sieć neuronową, która przewiduje go z trzech pozostałych. Nauczyła się tego z normalnej pracy, nikt zależności nie wpisywał:
+| Pytanie | Model | Uczony na |
+|---|---|---|
+| Czy stan sali jest typowy? | K-means (`guard/detector.py`) | normalnej pracy |
+| Czy czujniki do siebie pasują? | sieć korelacji (`guard/correlation.py`) | normalnej pracy |
+| Który to atak albo awaria? | sieć zdarzeń (`guard/events.py`) | symulowanych atakach, awariach i zmianach trybu |
 
-| Zależność, którą znalazła sieć | Skąd się bierze |
+O tym, **czy** jest anomalia, decydują tylko dwa pierwsze modele. Trzeci nadaje jej nazwę. Dzięki temu Strażnik zgłosi też zdarzenie, którego nie zna.
+
+Sieć korelacji przewiduje każdy czujnik z trzech pozostałych. Zależności znalazła sama w danych:
+
+| Zależność | Skąd się bierze |
 |---|---|
 | Δp ↔ nawiew | ciśnienie wytwarza wentylator |
 | temperatura ↔ wilgotność (odwrotnie) | cieplejsze powietrze mieści więcej pary |
 
-Gdy odczyty się zgadzają, zmieniła się sala. Gdy nie, któryś czujnik kłamie: Strażnik wskazuje go w panelu i podaje wartość, która wynika z pozostałych.
+Sieć zdarzeń patrzy na ostatnią minutę pomiarów i na błędy sieci korelacji. Przy ataku zmienia się jeden czujnik, a przy awarii kilka naraz, każda w swoim tempie.
 
-`guard/crosscheck.py` zamienia wynik sieci na opis alarmu. Ręcznie wpisane jest w nim tylko to, jak wyglądają otwarte drzwi, awaria nawilżacza i awaria wentylatora, bo tego nie da się nauczyć z normalnej pracy.
-
-Skuteczność sprawdza `python evaluate_diagnosis.py` (wynik: [`reports/diagnosis.md`](reports/diagnosis.md)), a porównanie „bez sieci / z siecią” jest w [`reports/metrics.md`](reports/metrics.md).
+Skuteczność sprawdza `python evaluate_diagnosis.py` (wynik: [`reports/diagnosis.md`](reports/diagnosis.md)), a metryki modeli są w [`reports/metrics.md`](reports/metrics.md).
 
 ## Co znajduje się w module
 
-- `guard/` – kontener Strażnika: `detector.py` (K-means), `correlation.py` (sieć korelacji), `monitor.py` (próbki i alarmy), `crosscheck.py` (opis przyczyny), `main.py` (MQTT i panel), `index.html`.
+- `guard/` – kontener Strażnika: `detector.py` (K-means), `correlation.py` (sieć korelacji), `events.py` (sieć zdarzeń), `monitor.py` (próbki i alarmy), `alerts.py` (teksty alarmów i porad), `main.py` (MQTT i panel), `index.html`.
 - `src/log_import.py` – import i czyszczenie logów MQTT z `test-HVK01/`.
-- `src/lab_room.py` – symulator sali z labu (`simulator/app/sensor.py`) z przyspieszonym zegarem.
+- `src/lab_room.py` – symulator sali z labu (`simulator/app/sensor.py`) z przyspieszonym zegarem; „naciska” te same przyciski, co w panelu.
 - `src/dataset.py` – powtarzalne dane normalne i scenariusze anomalii z tego symulatora.
 - `src/correlation.py` – trening sieci korelacji i kwantyzacja do INT8.
-- `src/model.py` – trening K-means, kalibracja progów i ewaluacja obu modeli na osobnym teście.
+- `src/events.py` – trening sieci zdarzeń i kwantyzacja do INT8.
+- `src/model.py` – trening K-means, kalibracja progów i ewaluacja wszystkich modeli na osobnym teście.
 - `src/integrity_guard.py` – kontrola nadawcy i numeracji `seq` w zapisanych logach z etapu 4.
-- `models/` – K-means: `model_int8.json` (dla kontenera) i `model_int8.h` (dla ESP32); sieć korelacji: `correlation_int8.json`.
+- `models/` – K-means: `model_int8.json` (dla kontenera) i `model_int8.h` (dla ESP32); sieć korelacji: `correlation_int8.json`; sieć zdarzeń: `events_int8.json`.
 - `data/`, `reports/` – dane, metryki, predykcje, wykres i zapis testu na żywo.
 - `tests/` – testy Pythona, `firmware/` – opcjonalna wersja dla ESP32.
 
@@ -82,25 +93,25 @@ python -m venv .venv
 # Linux/macOS:
 # source .venv/bin/activate
 pip install -r requirements.txt
-python run_pipeline.py          # kilka sekund
-python evaluate_diagnosis.py    # ok. 2 minuty
+python run_pipeline.py          # ok. 3 minuty
+python evaluate_diagnosis.py    # ok. 5 minut
 python -m unittest discover -s tests -v
 ```
 
-Skrypt importuje logi z etapu 4, generuje zbiory, trenuje oba modele, wyznacza progi, zapisuje metryki i wykres oraz eksportuje modele. Po treningu przebuduj kontener: `docker compose up -d --build ai-guard`.
+Skrypt importuje logi z etapu 4, generuje zbiory, trenuje trzy modele, wyznacza progi, zapisuje metryki i wykres oraz eksportuje modele. Po treningu przebuduj kontener: `docker compose up -d --build ai-guard`.
 
 ## Dane i etykiety
 
 Zaimportowane logi z testu HVK-01 zawierają 8 obserwacji i tylko jeden kanał – `dp_pa`. Zostały zachowane jako osobny zbiór; nie wystarczają do trenowania modelu wielokanałowego.
 
-Dlatego trening i ewaluacja używają **danych symulowanych** z labowego symulatora (`sensor.py`). Przyjęto tryb `operation`: 15 Pa, 20°C, 50% RH, 2400 m³/h, próbka co 2 sekundy. Scenariusze anomalii: otwarte drzwi, awaria wentylatora, awaria nawilżacza, fałszywe Δp = 2 Pa, fałszywe 35°C, czujnik temperatury zawyżający o 1,2°C i spadek nawiewu o 8% ukryty starymi odczytami Δp. Podział odbywa się na poziomie osobnych epizodów, a nie losowych wierszy.
+Dlatego trening i ewaluacja używają **danych symulowanych** z labowego symulatora (`sensor.py`). Przyjęto tryb `operation`: 15 Pa, 20°C, 50% RH, 2400 m³/h, próbka co 2 sekundy. Scenariusze testowe to wszystkie przyciski z panelu (6 ataków i 5 awarii) oraz spadek nawiewu o 8% ukryty starymi odczytami Δp. Podział odbywa się na poziomie osobnych epizodów, a nie losowych wierszy.
 
-- `train_normal.csv` – normalna praca przy zwykłych nastawach (oba modele).
+- `train_normal.csv` – normalna praca przy zwykłych nastawach (K-means i sieć korelacji).
 - `train_setpoints.csv` – normalna praca przy różnych nastawach temperatury i nawiewu (tylko sieć korelacji, żeby znała zależności w szerokim zakresie).
 - `validation_normal.csv` – wyłącznie normalne próbki do kontroli progu alarmu.
 - `test_labeled.csv` – osobne epizody normalne i anomalne.
 
-Progi są kalibrowane na osobnym przebiegu 200 000 normalnych próbek, który powstaje w pamięci i nie jest zapisywany.
+W pamięci, bez zapisu do pliku, powstają jeszcze: przebieg 200 000 normalnych próbek do kalibracji progów i 16 000 symulowanych sal dla sieci zdarzeń. W tych salach są przyciski z panelu, inne fałszywe wartości, zmiany trybu i awarie ukryte atakiem.
 
 `edge_impulse_import.csv` to eksport do dalszego importu do platformy Edge Impulse. Importu przez konto Edge Impulse nie wykonano.
 
@@ -110,13 +121,15 @@ Progi są kalibrowane na osobnym przebiegu 200 000 normalnych próbek, który po
 
 **Sieć korelacji** to cztery sieci 3 → 8 (ReLU) → 1. Wejścia, wagi i wyjścia neuronów są w INT8, sumy i przesunięcia (bias) w INT32. Wynik to największy błąd przewidywania podzielony przez jego próg.
 
-Progi obu modeli to percentyl 99,995 dla normalnej pracy. Porównanie float32 i INT8 jest w [`reports/metrics.md`](reports/metrics.md).
+**Sieć zdarzeń** ma 36 wejść, trzy warstwy ukryte (64, 64 i 32 neurony ReLU) i 11 wyjść: po jednym na fałszywy czujnik, awarię i tryb. Wagi INT8 zajmują ok. 9,5 kB.
 
-Kontener i trening liczą to samo: `tests/test_guard.py` porównuje oba modele dla wszystkich 5100 próbek testowych.
+Progi dwóch pierwszych modeli to percentyl 99,995 dla normalnej pracy. Porównanie float32 i INT8 jest w [`reports/metrics.md`](reports/metrics.md).
+
+Kontener i trening liczą to samo: `tests/test_guard.py` porównuje modele dla wszystkich 8790 próbek testowych.
 
 ## Opcjonalnie: ESP32
 
-`firmware/edge_ai_esp32/` to K-means w C++ ze szkicem Arduino (bez sieci korelacji), który czyta próbki z portu szeregowego. Laboratorium go nie potrzebuje. Szkicu nie uruchomiono na fizycznej płytce. Dioda alarmu jest domyślnie wyłączona (`SMARTMED_ALARM_LED_PIN`), a brak danych i wartości spoza zakresu dają tylko komunikat tekstowy.
+`firmware/edge_ai_esp32/` to K-means w C++ ze szkicem Arduino (bez obu sieci), który czyta próbki z portu szeregowego. Laboratorium go nie potrzebuje. Szkicu nie uruchomiono na fizycznej płytce. Dioda alarmu jest domyślnie wyłączona (`SMARTMED_ALARM_LED_PIN`), a brak danych i wartości spoza zakresu dają tylko komunikat tekstowy.
 
 Test obliczeń C++ na komputerze (wymaga `g++` albo `clang++`):
 
@@ -127,10 +140,11 @@ bash firmware/host-test/run_host_test.sh
 ## Ważne ograniczenia
 
 - Wyniki są z eksperymentu symulacyjnego, nie z fizycznych czujników szpitalnych.
-- Sieć nauczyła się fizyki zapisanej w naszym symulatorze. W prawdziwej sali trzeba ją nauczyć na prawdziwych pomiarach.
-- K-means zna tylko tryb `operation`. W trybie dyżurnym i septycznym alarm trwa cały czas.
+- Sieci nauczyły się fizyki i awarii zapisanych w naszym symulatorze. W prawdziwej sali trzeba je nauczyć na prawdziwych pomiarach.
+- W trybie dyżurnym i septycznym alarm „TRYB” trwa cały czas. Awarii w tych trybach Strażnik nie był uczony.
 - Modele potrzebują wszystkich 4 parametrów. Sala, która wysyła samo Δp (test HVK-01), nie jest oceniana.
 - Model zakłada pomiar co 2 sekundy. Przy przerwach ponad 10 sekund włącza się alarm braku danych.
-- Fałszywe Δp bliskie 0 wygląda jak otwarte drzwi, a fałszywa wilgotność ok. 65% jak awaria nawilżacza. Strażnik zgłosi alarm, ale nie rozpozna fałszu.
+- Zepsuty czujnik wygląda tak samo jak atak. Prawdziwe otwarte drzwi też: spada tylko Δp. Strażnik pisze wtedy „ATAK” i prosi, żeby najpierw sprawdzić drzwi. Rozróżniłby to dopiero czujnik otwarcia drzwi.
+- Gdy atak ukrywa awarię, pierwsza nazwa bywa błędna. Awaria i tak zostaje zgłoszona, zwykle po kilku sekundach (zob. [`reports/diagnosis.md`](reports/diagnosis.md)).
 - Cztery fałszywe, ale pasujące do siebie pomiary z poprawnym `seq` nie zostaną wykryte. Dlatego Strażnik nie zastępuje mTLS i ACL.
 - AI jest warstwą nadzorczą. Nie może blokować niezależnych, certyfikowanych alarmów gazowych ani lokalnych pętli regulacji HVAC.

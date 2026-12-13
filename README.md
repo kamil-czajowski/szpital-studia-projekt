@@ -11,7 +11,7 @@ Projekt laboratoryjny **Cyber-Ochrona IoT/OT**, scenariusz 5: szpital wojewódzk
 | 1 | [Etap 0 – Inwentaryzacja i ryzyko](sprawozdania/etap-0-inwentaryzacja-i-ryzyko.md) · [Etap 1 – Model Purdue i architektura](sprawozdania/etap-1-architektura.md) | Tabela inwentaryzacji + schemat sieci | ✅ gotowe, do przeglądu zespołu |
 | 2 | [MQTT: TLS/mTLS, PKI, ACL](Broker%20mqtt%20i%20symulator%20telemetrii/sprawozdanie-pkt3.md) | Dowód w Wiresharku + plik ACL · lab: [`Broker mqtt i symulator telemetrii/`](Broker%20mqtt%20i%20symulator%20telemetrii/README.md) | ✅ wspólny broker EMQX (ADR-12): mTLS na 8883 (CN = login), 1883 zamknięty, PKI Root CA + Issuing CA, ACL; sprawozdanie z dowodami z Wiresharka (1883 jawnie / 8883 mTLS) i logów ACL; test HVK-01 powtórzony na EMQX (`test-HVK01/post-mtls-acl-emqx/`) |
 | 3 | STRIDE, MITRE ATT&CK for ICS, kontrolowany atak | [Raport Markdown](sprawozdania/etap-4-sprawozdanie-HVK-01-z-Wiresharkiem.md) · dowody: `test-HVK01/` | 🟡 oba warianty testu HVK-01 udokumentowane; zakres całego DFD do uzgodnienia |
-| 4 | Edge AI (Edge Impulse, TinyML, ESP32) | [Raport](sprawozdania/etap-5-edge-ai.md) · [Kod, dane i instrukcja](edge-ai/README.md) | 🟡 dwa modele INT8 (K-means i sieć korelacji czujników) działają w labie jako kontener `ai-guard` (mTLS, ACL, panel z alarmem); do zrobienia: korelacja drzwi serwerowni z ciśnieniem O₂ (#21) |
+| 4 | Edge AI (Edge Impulse, TinyML, ESP32) | [Raport](sprawozdania/etap-5-edge-ai.md) · [Kod, dane i instrukcja](edge-ai/README.md) | 🟡 trzy modele INT8 (K-means, sieć korelacji czujników i sieć, która nazywa atak albo awarię) działają w labie jako kontener `ai-guard` (mTLS, ACL, panel z alarmem, monity w Grafanie); do zrobienia: korelacja drzwi serwerowni z ciśnieniem O₂ (#21) |
 | 5 | Obrona projektu | Prezentacja, ograniczenia rozwiązania | ⏳ |
 
 Etap 0 i Etap 1 to nazwy z dashboardu prowadzącego. W GitHub Issues (kamienie milowe = spotkania) i w dokumentacji szczegółowej ten sam zakres to „etapy 1–2”; etapy 3, 4 i 5 odpowiadają spotkaniom 2, 3 i 4.
@@ -30,7 +30,7 @@ Zaplecze sprawozdań – na obronę i kolejne spotkania:
 | [05 – Analiza ryzyka i SL-T](docs/05-analiza-ryzyka-i-sl-t.md) | Rejestr 13 ryzyk (R-01–R-13), reguła SL-T, wektory FR1–FR7, luka SL-C → SL-T |
 | [06 – Schemat sieci](docs/06-schemat-sieci.md) | VLAN-y, adresacja IP, reguły zapór, odwzorowanie w labie |
 | [07 – Decyzje projektowe](docs/07-decyzje-projektowe.md) | 12 decyzji (ADR) z uzasadnieniem – ściąga na obronę |
-| [Etap 5 – Edge AI](sprawozdania/etap-5-edge-ai.md) | Zbiór danych, K-means i sieć korelacji INT8, metryki, Strażnik AI w Dockerze i ograniczenia |
+| [Etap 5 – Edge AI](sprawozdania/etap-5-edge-ai.md) | Zbiór danych, trzy modele INT8, metryki, Strażnik AI w Dockerze i ograniczenia |
 
 ## Repozytorium
 

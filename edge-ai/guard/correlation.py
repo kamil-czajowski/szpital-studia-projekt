@@ -41,6 +41,6 @@ class Correlation:
             expected[metric] = total * net["output_scale"] + net["output_center"]
         return expected
 
-    def mismatch(self, sample: dict, expected: dict) -> dict[str, float]:
-        """Prediction error relative to the learned limit; above 1 the sensor does not fit the others."""
-        return {m: abs(sample[m] - expected[m]) / self._networks[m]["limit"] for m in self.metrics}
+    def errors(self, sample: dict, expected: dict) -> dict[str, float]:
+        """Prediction error relative to the learned limit; beyond ±1 the sensor does not fit the others."""
+        return {m: (sample[m] - expected[m]) / self._networks[m]["limit"] for m in self.metrics}

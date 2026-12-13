@@ -16,21 +16,16 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
+from guard.alerts import ALERTS
 from guard.correlation import Correlation
 from guard.detector import Detector
+from guard.events import EventNetwork
 from guard.monitor import Monitor
 
 HERE = Path(__file__).resolve().parent
 CN = os.getenv("GUARD_CN", "ai-guard-01")
 BASE = f"smartmed/mon/{os.getenv('GUARD_PLACE', 'serwerownia-ot')}/{CN}"
 TELEMETRY = "smartmed/hvk/+/+/tele/#"
-CAUSES = {
-    "anomaly": "anomalia procesu (model AI)",
-    "mismatch": "pomiary nie pasują do siebie (awaria czujnika albo atak)",
-    "no_data": "brak danych z bramy",
-    "bad_value": "niemożliwa albo uszkodzona wartość",
-    "old_seq": "powtórzony albo stary numer seq (możliwe wstrzyknięcie)",
-}
 
 lock = threading.Lock()
 history: deque = deque(maxlen=50)
@@ -63,21 +58,24 @@ def on_event(event: dict) -> None:
     if kind == "score":
         publish("ai/anomaly_score", {"ts": event["ts"], "v": event["score"], "u": "x_threshold", "q": "good",
                                      "seq": event["seq"], "src": source, "anomaly": event["anomaly"],
-                                     "kmeans": event["kmeans"], "correlation": event["correlation"]})
+                                     "kmeans": event["kmeans"], "correlation": event["correlation"],
+                                     "status": event["status"], "todo": event["todo"]})
         return
     if kind == "gap":
         log(f"UWAGA  {source}  luka w numeracji: {event['detail']}")
         return
     state = "ALARM" if kind == "alarm" else "OK"
-    cause = CAUSES[event["cause"]]
-    log(f"{state:<6} {source}  {cause}: {event['detail']}")
-    entry = {"ts": now_ts(), "src": source, "state": state, "cause": event["cause"], "detail": event["detail"]}
-    history.appendleft({**entry, "cause_text": cause})
+    log(f"{state:<6} {source}  {event['title']}: {event['detail']}")
+    # status and todo describe the whole room after this event, the other fields only this alarm.
+    entry = {"ts": now_ts(), "src": source, "state": state, "cause": event["cause"], "diagnosis": event["event"],
+             **{key: event[key] for key in ("title", "detail", "advice", "status", "todo")}}
+    history.appendleft(entry)
     publish("evt/alarm", entry)
 
 
 MODELS = HERE.parent / "models"
-monitor = Monitor(Detector(MODELS / "model_int8.json"), Correlation(MODELS / "correlation_int8.json"), on_event)
+monitor = Monitor(Detector(MODELS / "model_int8.json"), Correlation(MODELS / "correlation_int8.json"),
+                  EventNetwork(MODELS / "events_int8.json"), on_event)
 
 
 def on_connect(c, userdata, flags, reason, properties) -> None:
@@ -122,8 +120,9 @@ def snapshot() -> dict:
             "metrics": monitor.detector.metrics,
             "sources": [{
                 "name": s.name, "values": s.values, "expected": s.expected, "samples": s.samples, "anomalies": s.anomalies,
-                "seq_gaps": s.seq_gaps, "alarm": ", ".join(dict.fromkeys(CAUSES[c] for c, _ in s.alarms.values())),
-                "details": [d for _, d in s.alarms.values()], "false_metrics": sorted(s.false_metrics),
+                "seq_gaps": s.seq_gaps, "false_metrics": s.false_metrics,
+                "alarms": [{"title": ALERTS[key].title, "cause": ALERTS[key].cause, "detail": detail,
+                            "advice": ALERTS[key].advice} for key, detail in s.alarms.items()],
                 "scores": list(s.scores),
             } for s in sorted(monitor.sources.values(), key=lambda s: s.name)],
             "history": list(history),

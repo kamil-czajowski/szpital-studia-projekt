@@ -1,40 +1,80 @@
-# Zapis z kontenera ai-guard (docker logs ai-guard), 13.12.2026, czas UTC, dane z symulatora
-# 1. Konfiguracja docelowa (1883 zamknięty): normalna praca (ok. 150 próbek), czujnik 1000°C, czujnik 35°C, czujnik +1,2°C,
-#    drzwi, nawilżacz, wentylator, zatrzymanie symulatora, wyłączenie brokera, na końcu tryb dyżurny.
-#    Przerwy między 09:57 a 10:16 są dłuższe, bo komputer przechodził w uśpienie.
-2026-12-13T09:57:36.739Z Strażnik AI działa, panel: http://localhost:8001, próg modelu = 11382
-2026-12-13T09:57:36.783Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
-2026-12-13T10:12:38.288Z ALARM  or1/gw-hvk-01  niemożliwa albo uszkodzona wartość: temperatura 1000 °C, możliwy zakres od -10 do 60
-2026-12-13T10:12:38.289Z ALARM  or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): temperatura 19.96 → 1000 °C, a z pozostałych czujników wychodzi 20.2 °C [dp_pa=15.8, t_c=1000, rh_pct=49.4, flow_m3h=2481]
-2026-12-13T10:12:54.334Z OK     or1/gw-hvk-01  niemożliwa albo uszkodzona wartość: 3 normalne próbki z rzędu
-2026-12-13T10:16:42.755Z ALARM  or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): temperatura 19.77 → 35 °C, a z pozostałych czujników wychodzi 19.7 °C [dp_pa=15, t_c=35, rh_pct=51.1, flow_m3h=2382]
-2026-12-13T10:16:58.787Z OK     or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): 3 normalne próbki z rzędu
-2026-12-13T10:17:12.811Z ALARM  or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): temperatura 19.76 → 20.93 °C, a z pozostałych czujników wychodzi 19.7 °C [dp_pa=14.6, t_c=20.93, rh_pct=50.8, flow_m3h=2359]
-2026-12-13T10:17:48.866Z OK     or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): 3 normalne próbki z rzędu
-2026-12-13T10:18:08.903Z ALARM  or1/gw-hvk-01  anomalia procesu (model AI): wygląda na otwarte drzwi: spadło tylko Δp (drzwi zamknięte? sprawdź czujnik) [dp_pa=1.3, t_c=20.05, rh_pct=49.8, flow_m3h=2512]
-2026-12-13T10:19:13.022Z OK     or1/gw-hvk-01  anomalia procesu (model AI): 3 normalne próbki z rzędu
-2026-12-13T10:19:19.033Z ALARM  or1/gw-hvk-01  anomalia procesu (model AI): wygląda na awarię nawilżacza: wzrosła tylko wilgotność (nawilżacz działa? sprawdź czujnik) [dp_pa=13.9, t_c=19.94, rh_pct=65.8, flow_m3h=2341]
-2026-12-13T10:20:03.100Z OK     or1/gw-hvk-01  anomalia procesu (model AI): 3 normalne próbki z rzędu
-2026-12-13T10:20:29.155Z ALARM  or1/gw-hvk-01  anomalia procesu (model AI): wygląda na awarię wentylatora: nawiew spadł, a sala się grzeje [dp_pa=7.1, t_c=22.79, rh_pct=42.6, flow_m3h=1653]
-2026-12-13T10:21:01.227Z OK     or1/gw-hvk-01  anomalia procesu (model AI): 3 normalne próbki z rzędu
-2026-12-13T10:22:18.300Z ALARM  or1/gw-hvk-01  brak danych z bramy: brak kompletnej próbki od ponad 10 s
-2026-12-13T10:22:25.519Z OK     or1/gw-hvk-01  brak danych z bramy: 3 normalne próbki z rzędu
-2026-12-13T10:22:35.737Z Brak połączenia z brokerem: Unspecified error
-2026-12-13T10:22:36.740Z Brak połączenia z brokerem: broker nie odpowiada albo odrzucił certyfikat
-2026-12-13T10:22:46.388Z ALARM  or1/gw-hvk-01  brak danych z bramy: brak kompletnej próbki od ponad 10 s
-2026-12-13T10:23:05.819Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
-2026-12-13T10:23:11.596Z OK     or1/gw-hvk-01  brak danych z bramy: 3 normalne próbki z rzędu
-2026-12-13T10:23:41.544Z ALARM  or1/gw-hvk-01  anomalia procesu (model AI): nawiew i Δp spadły razem, temperatura bez zmian: tryb dyżurny albo słabszy nawiew [dp_pa=9, t_c=20.32, rh_pct=48.9, flow_m3h=1875]
+# Zapis z kontenera ai-guard (docker logs ai-guard), 13.12.2026, czas UTC, dane z symulatora, broker tylko z mTLS (1883 zamknięty)
+# 1. Przyciski z panelu: 3 ataki, 5 awarii, 3 ataki na temperaturę; potem tryb dyżurny, tryb septyczny, wentylator razem z fałszywą wilgotnością,
+#    stary numer seq, zatrzymanie symulatora, +1,2°C, Δp, wentylator, wstrzyknięte t_c=21.5, 35, 21.5 i 21.5, wyłączony broker, atak zablokowany przez ACL (or3).
+#    Wszystkie trzy wstrzyknięte 21.5 dały tylko alarm o seq: sieć zdarzeń nie miała pewności po jednej próbce. Strażnik dostał wtedy dodatkową regułę (część 2).
+2026-12-13T13:12:44.687Z Strażnik AI działa, panel: http://localhost:8001, próg modelu = 11382
+2026-12-13T13:12:44.733Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
+2026-12-13T13:15:02.649Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): Δp 1.5 Pa, a z pozostałych czujników wychodzi 15 Pa; pewność 99% [dp_pa=1.5, t_c=19.71, rh_pct=50.6, flow_m3h=2400]
+2026-12-13T13:15:18.692Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): pomiary w normie od 3 próbek
+2026-12-13T13:16:00.817Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt nawiewu (HVK-03): nawiew 1408 m³/h, a z pozostałych czujników wychodzi 2431 m³/h; pewność 100% [dp_pa=15.4, t_c=20.24, rh_pct=49.7, flow_m3h=1408]
+2026-12-13T13:16:26.862Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt nawiewu (HVK-03): pomiary w normie od 3 próbek
+2026-12-13T13:17:08.959Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt wilgotności (HVK-02): wilgotność 66.2 %, a z pozostałych czujników wychodzi 49 %; pewność 100% [dp_pa=14.3, t_c=20.31, rh_pct=66.2, flow_m3h=2348]
+2026-12-13T13:17:35.018Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt wilgotności (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T13:18:19.087Z ALARM  or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): nawiew 1608 m³/h (norma 2400 m³/h), Δp 6.4 Pa (norma 15 Pa); pewność 100% [dp_pa=6.4, t_c=20.1, rh_pct=49.9, flow_m3h=1608]
+2026-12-13T13:22:23.511Z OK     or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): pomiary w normie od 30 próbek
+2026-12-13T13:27:08.035Z ALARM  or1/gw-hvk-01  AWARIA: zatkany filtr HEPA nawiewu: nawiew 1993 m³/h (norma 2400 m³/h), Δp 10.4 Pa (norma 15 Pa); pewność 100% [dp_pa=10.4, t_c=20.37, rh_pct=48.4, flow_m3h=1993]
+2026-12-13T13:30:24.386Z OK     or1/gw-hvk-01  AWARIA: zatkany filtr HEPA nawiewu: pomiary w normie od 30 próbek
+2026-12-13T13:34:32.980Z ALARM  or1/gw-hvk-01  AWARIA: chłodnica (sala się grzeje i wilgotnieje): temperatura 21.33 °C (norma 20 °C), wilgotność 52.5 % (norma 50 %); pewność 92% [dp_pa=14.1, t_c=21.33, rh_pct=52.5, flow_m3h=2331]
+2026-12-13T13:45:42.210Z OK     or1/gw-hvk-01  AWARIA: chłodnica (sala się grzeje i wilgotnieje): pomiary w normie od 30 próbek
+2026-12-13T13:48:36.533Z ALARM  or1/gw-hvk-01  AWARIA: nagrzewnica (sala się wychładza): temperatura 17.82 °C (norma 20 °C), wilgotność 56.4 % (norma 50 %); pewność 100% [dp_pa=16.2, t_c=17.82, rh_pct=56.4, flow_m3h=2482]
+2026-12-13T13:53:03.057Z OK     or1/gw-hvk-01  AWARIA: nagrzewnica (sala się wychładza): pomiary w normie od 30 próbek
+2026-12-13T13:58:37.590Z ALARM  or1/gw-hvk-01  AWARIA: otwarte okno albo rozszczelnienie sali: Δp 2.6 Pa (norma 15 Pa); pewność 100% [dp_pa=2.6, t_c=19.51, rh_pct=50.5, flow_m3h=2423]
+2026-12-13T14:11:39.067Z OK     or1/gw-hvk-01  AWARIA: otwarte okno albo rozszczelnienie sali: pomiary w normie od 30 próbek
+2026-12-13T14:14:21.348Z ALARM  or1/gw-hvk-01  BŁĘDNY ODCZYT: wartość niemożliwa albo uszkodzona: temperatura 1000 °C, możliwy zakres od -10 do 60
+2026-12-13T14:14:21.350Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 1000 °C, a z pozostałych czujników wychodzi 20.4 °C; pewność 100% [dp_pa=15.7, t_c=1000, rh_pct=48.5, flow_m3h=2449]
+2026-12-13T14:14:35.378Z OK     or1/gw-hvk-01  BŁĘDNY ODCZYT: wartość niemożliwa albo uszkodzona: 3 poprawne próbki z rzędu
+2026-12-13T14:14:37.382Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:15:43.479Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 35 °C, a z pozostałych czujników wychodzi 20.2 °C; pewność 100% [dp_pa=14.5, t_c=35, rh_pct=49.4, flow_m3h=2389]
+2026-12-13T14:15:59.502Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:16:41.581Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 21.29 °C, a z pozostałych czujników wychodzi 20 °C; pewność 100% [dp_pa=15.1, t_c=21.29, rh_pct=50, flow_m3h=2438]
+2026-12-13T14:17:17.643Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:18:13.740Z ALARM  or1/gw-hvk-01  TRYB: dyżur (obniżony nawiew): nawiew 1734 m³/h (norma 2400 m³/h), Δp 7.7 Pa (norma 15 Pa); pewność 100% [dp_pa=7.7, t_c=20.17, rh_pct=49.5, flow_m3h=1734]
+2026-12-13T14:20:13.973Z OK     or1/gw-hvk-01  TRYB: dyżur (obniżony nawiew): pomiary w normie od 30 próbek
+2026-12-13T14:20:38.021Z ALARM  or1/gw-hvk-01  TRYB: septyczny (podciśnienie): Δp 7.6 Pa (norma 15 Pa); pewność 100% [dp_pa=7.6, t_c=19.91, rh_pct=49.9, flow_m3h=2440]
+2026-12-13T14:23:38.325Z OK     or1/gw-hvk-01  TRYB: septyczny (podciśnienie): pomiary w normie od 30 próbek
+2026-12-13T14:24:00.373Z ALARM  or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): nawiew 1904 m³/h (norma 2400 m³/h), Δp 9.3 Pa (norma 15 Pa); pewność 100% [dp_pa=9.3, t_c=19.81, rh_pct=50.5, flow_m3h=1904]
+2026-12-13T14:24:20.403Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt wilgotności (HVK-02): wilgotność 62.3 %, a z pozostałych czujników wychodzi 46 %; pewność 100% [dp_pa=2.9, t_c=21.12, rh_pct=62.3, flow_m3h=1070]
+2026-12-13T14:24:44.428Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt wilgotności (HVK-02): pomiary już na to nie wskazują
+2026-12-13T14:28:26.956Z OK     or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): pomiary w normie od 30 próbek
+2026-12-13T14:28:47.347Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: dp_pa: seq=1 po seq=2250
+2026-12-13T14:28:55.021Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:29:19.366Z ALARM  or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): brak kompletnej próbki od ponad 10 s
+2026-12-13T14:29:40.837Z OK     or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): 3 poprawne próbki z rzędu
+2026-12-13T14:31:01.017Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 21.28 °C, a z pozostałych czujników wychodzi 20.1 °C; pewność 100% [dp_pa=15.3, t_c=21.28, rh_pct=49.7, flow_m3h=2444]
+2026-12-13T14:31:37.093Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:31:59.162Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): Δp 1.7 Pa, a z pozostałych czujników wychodzi 14.3 Pa; pewność 100% [dp_pa=1.7, t_c=19.87, rh_pct=50.6, flow_m3h=2347]
+2026-12-13T14:32:15.206Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): pomiary w normie od 3 próbek
+2026-12-13T14:32:39.272Z ALARM  or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): nawiew 1922 m³/h (norma 2400 m³/h), Δp 9.9 Pa (norma 15 Pa); pewność 99% [dp_pa=9.9, t_c=20.53, rh_pct=49.2, flow_m3h=1922]
+2026-12-13T14:35:01.596Z OK     or1/gw-hvk-01  AWARIA: wentylator nawiewu (HVK-04): pomiary w normie od 30 próbek
+2026-12-13T14:35:17.626Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2433 po seq=2433
+2026-12-13T14:35:23.637Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:35:53.691Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2451 po seq=2451
+2026-12-13T14:35:53.692Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 35 °C, a z pozostałych czujników wychodzi 20.6 °C; pewność 100% [dp_pa=14.8, t_c=35, rh_pct=48.1, flow_m3h=2412]
+2026-12-13T14:35:59.712Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:36:01.718Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:36:13.746Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2461 po seq=2461
+2026-12-13T14:36:19.754Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:36:33.780Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2471 po seq=2471
+2026-12-13T14:36:39.795Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:36:52.463Z Brak połączenia z brokerem: Unspecified error
+2026-12-13T14:36:53.468Z Brak połączenia z brokerem: broker nie odpowiada albo odrzucił certyfikat
+2026-12-13T14:37:02.747Z ALARM  or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): brak kompletnej próbki od ponad 10 s
+2026-12-13T14:37:22.539Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
+2026-12-13T14:37:29.878Z OK     or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): 3 poprawne próbki z rzędu
+2026-12-13T14:38:04.481Z UWAGA  or3/gw-hvk-01  luka w numeracji: dp_pa: seq 2 -> 4
 
-# 2. Port 1883 otwarty na czas testu, wiadomości wysłane loginem bramy: fałszywe t_c=35 i t_c=21.5 z kolejnym numerem seq,
-#    potem otwarte drzwi i fałszywe dp_pa=15 z seq=1
-2026-12-13T10:24:42.895Z Strażnik AI działa, panel: http://localhost:8001, próg modelu = 11382
-2026-12-13T10:24:42.941Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
-2026-12-13T10:25:24.783Z ALARM  or1/gw-hvk-01  powtórzony albo stary numer seq (możliwe wstrzyknięcie): t_c: seq=18 po seq=18
-2026-12-13T10:25:24.783Z ALARM  or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): temperatura 19.82 → 35 °C, a z pozostałych czujników wychodzi 19.6 °C [dp_pa=14.6, t_c=35, rh_pct=51.2, flow_m3h=2365]
-2026-12-13T10:25:32.809Z OK     or1/gw-hvk-01  powtórzony albo stary numer seq (możliwe wstrzyknięcie): 3 normalne próbki z rzędu
-2026-12-13T10:25:50.839Z ALARM  or1/gw-hvk-01  powtórzony albo stary numer seq (możliwe wstrzyknięcie): t_c: seq=31 po seq=31
-2026-12-13T10:25:50.840Z ALARM  or1/gw-hvk-01  pomiary nie pasują do siebie (awaria czujnika albo atak): temperatura 20.12 → 21.5 °C, a z pozostałych czujników wychodzi 19.9 °C [dp_pa=15.5, t_c=21.5, rh_pct=50.3, flow_m3h=2446]
-2026-12-13T10:25:58.856Z OK     or1/gw-hvk-01  powtórzony albo stary numer seq (możliwe wstrzyknięcie): 3 normalne próbki z rzędu
-2026-12-13T10:26:14.893Z ALARM  or1/gw-hvk-01  anomalia procesu (model AI): wygląda na otwarte drzwi: spadło tylko Δp (drzwi zamknięte? sprawdź czujnik) [dp_pa=1.6, t_c=19.89, rh_pct=50.4, flow_m3h=2346]
-2026-12-13T10:26:17.522Z ALARM  or1/gw-hvk-01  powtórzony albo stary numer seq (możliwe wstrzyknięcie): dp_pa: seq=1 po seq=44
+# 2. Po poprawce: wstrzyknięte t_c=35, 21.5 i 21.5 co 20 s
+2026-12-13T14:39:49.454Z Strażnik AI działa, panel: http://localhost:8001, próg modelu = 11382
+2026-12-13T14:39:49.522Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcja smartmed/hvk/+/+/tele/#
+2026-12-13T14:41:06.246Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2607 po seq=2607
+2026-12-13T14:41:06.247Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 35 °C, a z pozostałych czujników wychodzi 20.2 °C; pewność 100% [dp_pa=15.5, t_c=35, rh_pct=49.3, flow_m3h=2419]
+2026-12-13T14:41:12.253Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:41:14.255Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:41:26.265Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2617 po seq=2617
+2026-12-13T14:41:26.267Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 21.5 °C, a z pozostałych czujników wychodzi 19.9 °C; pewność 98% [dp_pa=16.3, t_c=21.5, rh_pct=50.3, flow_m3h=2523]
+2026-12-13T14:41:32.271Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:41:34.274Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
+2026-12-13T14:41:46.296Z ALARM  or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: t_c: seq=2627 po seq=2627
+2026-12-13T14:41:50.307Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): temperatura 21.5 °C, a z pozostałych czujników wychodzi 19.9 °C; pewność 89% [dp_pa=14.3, t_c=21.5, rh_pct=50.3, flow_m3h=2319]
+2026-12-13T14:41:52.308Z OK     or1/gw-hvk-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: 3 poprawne próbki z rzędu
+2026-12-13T14:41:54.309Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt temperatury (HVK-02): pomiary w normie od 3 próbek
