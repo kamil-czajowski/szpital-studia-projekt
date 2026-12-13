@@ -1,8 +1,9 @@
-"""Train both unsupervised models, evaluate them and export the INT8 versions.
+"""Train the three models, evaluate them and export the INT8 versions.
 
 K-means (here)              : is this a typical state of the room?
 Correlation network         : do the four sensors agree with each other? (correlation.py)
-A sample is an anomaly when either of them says so.
+Event network               : which attack or failure is it? (events.py)
+A sample is an anomaly when either of the first two says so; the third one only names it.
 """
 from __future__ import annotations
 
@@ -15,7 +16,9 @@ import numpy as np
 from sklearn.cluster import KMeans
 
 from .correlation import CorrelationNetwork
-from .dataset import DT_SECONDS, FEATURES, RAW_FEATURES, SCENARIOS, long_normal_features
+from .dataset import DT_SECONDS, FEATURES, RAW_FEATURES, SCENARIOS, features, long_normal_features
+from .events import SESSIONS, TEST_SEED, TEST_SESSIONS, TRAINING_SEED, EventNetwork, inputs, labelled_set
+from .lab_room import EVENTS
 
 # INT8 range relative to the largest normal value. With 1.0, every stronger deviation
 # is clipped to 127 and a real fault can score below the alarm threshold.
@@ -83,6 +86,17 @@ def _quality(predictions: np.ndarray, y_true: np.ndarray) -> dict[str, float]:
     }
 
 
+def _naming(found: np.ndarray, truth: np.ndarray) -> dict[str, Any]:
+    """Quality of the event network on samples that are already known to be anomalies."""
+    hits = (found & truth).sum(axis=0)
+    return {
+        "samples": len(truth),
+        "all_events_right": float((found == truth).all(axis=1).mean()),
+        "per_event": {event: {"recall": float(h / max(t, 1)), "precision": float(h / max(f, 1))}
+                      for event, h, t, f in zip(EVENTS, hits, truth.sum(axis=0), found.sum(axis=0))},
+    }
+
+
 def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> dict[str, Any]:
     train_rows = _read_csv(data_dir / "train_normal.csv")
     setpoint_rows = _read_csv(data_dir / "train_setpoints.csv")
@@ -126,6 +140,15 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
         state, relation = distance(x) > threshold, network.scores(x[:, :raw]) > 1
         return {"kmeans": state, "correlation": relation, "both": state | relation}
 
+    # Model 3: event network on simulated rooms with attacks and failures. Tested on other rooms.
+    normal = calibration[:, :raw].mean(axis=0)
+
+    def judge(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return detectors(features(values))["both"], network.errors(values)
+
+    events = EventNetwork(*labelled_set(TRAINING_SEED, SESSIONS, judge, normal), normal)
+    x_events, y_events, _ = labelled_set(TEST_SEED, TEST_SESSIONS, judge, normal)
+
     y_true = np.asarray([int(r["label"]) for r in test_rows], dtype=np.int8)
     scenarios = np.asarray([r["scenario"] for r in test_rows])
     test_scores, test_relation = distance(x_test), network.scores(x_test[:, :raw])
@@ -153,6 +176,9 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
             "float32": _quality(float_scores > float_limit, y_true),
             "int8": _quality(test_detected["correlation"], y_true),
         },
+        "events": {**{f"{kind}_bytes": size for kind, size in events.size_bytes().items()},
+                   **{kind: _naming(events.scores(x_events, kind == "int8") > 0, y_events)
+                      for kind in ("float32", "int8")}},
     }
 
     # Episode-level detection and latency: from the configured anomaly onset to
@@ -202,14 +228,21 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
     (model_dir / "model_int8.json").write_text(json.dumps(model, indent=2), encoding="utf-8")
     _write_header(model, model_dir / "model_int8.h")
     network.export(model_dir / "correlation_int8.json", calibration[:, :raw], calibration[:, raw:], THRESHOLD_QUANTILE)
+    events.export(model_dir / "events_int8.json")
+
+    recognized = np.zeros((len(test_rows), len(EVENTS)), dtype=bool)
+    for indices in grouped.values():
+        values = x_test[indices, :raw]
+        recognized[indices] = events.scores(inputs(values, normal, network.errors(values))) > 0
 
     with (reports_dir / "test_predictions.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["timestamp", "episode_id", "scenario", "sample_index", "label", "prediction",
-                         "int32_distance", "correlation_score"])
-        for row, predicted, score, relation in zip(test_rows, predictions, test_scores, test_relation):
+                         "int32_distance", "correlation_score", "recognized_events"])
+        for row, predicted, score, relation, names in zip(test_rows, predictions, test_scores, test_relation, recognized):
             writer.writerow([row["timestamp"], row["episode_id"], row["scenario"], row["sample_index"], row["label"],
-                             int(predicted), score, f"{relation:.6f}"])
+                             int(predicted), score, f"{relation:.6f}",
+                             " ".join(event for event, found in zip(EVENTS, names) if found and predicted)])
 
     per_scenario = {}
     for scenario, items in by_scenario.items():
@@ -245,6 +278,8 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
         "sensor_correlation": np.corrcoef(normal_values.T).round(3).tolist(),
         "network_influence": network.influence(normal_values).round(3).tolist(),
         "network_error_limits": dict(zip(RAW_FEATURES, network.limits.round(3).tolist())),
+        "event_network": {"training_rooms": SESSIONS, "training_samples": events.samples, "test_rooms": TEST_SESSIONS,
+                          **quantization["events"]["int8"]},
         "per_scenario": per_scenario,
         "episodes": episode_stats,
     }
@@ -281,13 +316,24 @@ def _write_header(model: dict, path: Path) -> None:
 
 
 SCENARIO_NAMES = {
-    "door_open": "Otwarte drzwi",
-    "fan_failure": "Awaria wentylatora",
-    "humidifier_failure": "Awaria nawilżacza",
-    "spoofed_pressure": "Fałszywe Δp = 2 Pa (atak z etapu 4)",
-    "false_temperature": "Czujnik temperatury pokazuje 35°C",
-    "biased_temperature": "Czujnik temperatury zawyża o 1,2°C",
-    "hidden_airflow_drop": "Nawiew spada o 8%, napastnik podaje stare Δp",
+    "atk_dp": "Atak: Δp ok. 0 Pa",
+    "atk_flow": "Atak: nawiew −1000 m³/h",
+    "atk_rh": "Atak: wilgotność +15%",
+    "sensor1000": "Atak: temperatura 1000°C",
+    "sensor35": "Atak: temperatura 35°C",
+    "sensor_bias": "Atak: temperatura +1,2°C",
+    "f_fan": "Awaria wentylatora",
+    "f_filter": "Zatkany filtr HEPA",
+    "f_cooling": "Awaria chłodnicy",
+    "f_heating": "Awaria nagrzewnicy",
+    "f_window": "Otwarte okno",
+    "hidden_airflow_drop": "Atak: nawiew spada o 8%, napastnik podaje stare Δp",
+}
+EVENT_NAMES = {
+    "false_dp_pa": "Fałszywe Δp", "false_t_c": "Fałszywa temperatura", "false_rh_pct": "Fałszywa wilgotność",
+    "false_flow_m3h": "Fałszywy nawiew", "f_fan": "Awaria wentylatora", "f_filter": "Zatkany filtr HEPA",
+    "f_cooling": "Awaria chłodnicy", "f_heating": "Awaria nagrzewnicy", "f_window": "Otwarte okno",
+    "mode_standby": "Tryb dyżurny", "mode_septic_negative": "Tryb septyczny",
 }
 
 
@@ -303,6 +349,7 @@ def _write_metrics_markdown(m: dict, path: Path) -> None:
         "## Podział danych", "",
         f"- Trening, zwykłe nastawy (tylko normalna praca): **{m['train_samples_normal_only']}** próbek.",
         f"- Trening sieci korelacji, różne nastawy temperatury i nawiewu (tylko normalna praca): **{m['train_samples_other_setpoints']}** próbek.",
+        f"- Trening sieci zdarzeń: **{m['event_network']['training_samples']}** próbek z {m['event_network']['training_rooms']} symulowanych sal z atakami, awariami i zmianami trybu (w pamięci, bez zapisu do CSV).",
         f"- Walidacja (tylko normalna praca): **{m['validation_samples_normal_only']}** próbek.",
         f"- Kalibracja progów (osobny, ciągły przebieg normalnej pracy): **{m['threshold_calibration_samples']}** próbek.",
         f"- Test: **{m['test_samples']}** próbek, w tym {m['test_normal_samples']} normalnych i {m['test_anomaly_samples']} anomalnych.", "",
@@ -319,8 +366,9 @@ def _write_metrics_markdown(m: dict, path: Path) -> None:
     lines.append("| Fałszywe alarmy na dobę | " + " | ".join(
         f"{compared[k]['false_alarms_per_day']:.1f}" for k in ("kmeans", "correlation", "both")) + " |")
     lines += [
-        "", "Przy awarii wentylatora sieć milczy i tak ma być: czujniki zmieniły się razem, więc mówią prawdę.", "",
-        "## Metryki obu modeli razem", "",
+        "", "Przy awarii wentylatora, filtra i nagrzewnicy sieć korelacji prawie milczy i tak ma być: czujniki zmieniły się razem, więc mówią prawdę.",
+        "Filtr, chłodnica i nagrzewnica psują salę powoli, więc pierwsze próbki awarii są jeszcze w normie i obniżają wynik.", "",
+        "## Wykrywanie: K-means i sieć korelacji razem", "",
         "| Metryka | Wynik |", "|---|---:|",
         f"| Accuracy | {pct(m['accuracy'], 2)} |",
         f"| Detection Rate (sample-level) | {pct(m['detection_rate_sample_level'], 2)} |",
@@ -337,7 +385,15 @@ def _write_metrics_markdown(m: dict, path: Path) -> None:
     for name, row in m["per_scenario"].items():
         latency = "—" if row["mean_detection_latency_seconds"] is None else f"{row['mean_detection_latency_seconds']:.1f} s"
         lines.append(f"| {SCENARIO_NAMES[name]} | {row['detected_episodes']}/{row['episodes']} | {latency} |")
-    lines += ["", "## Czego nauczyła się sieć", "",
+    e = m["event_network"]
+    lines += ["", "## Czy sieć zdarzeń dobrze nazywa anomalie", "",
+              f"{e['samples']} anomalnych próbek z {e['test_rooms']} innych symulowanych sal, w tym nakładające się ataki i awarie. "
+              f"Komplet nazw jest poprawny w **{pct(e['all_events_right'])}** próbek.", "",
+              "| Zdarzenie | Rozpoznane (recall) | Trafne (precision) |", "|---|---:|---:|"]
+    for event, q in e["per_event"].items():
+        lines.append(f"| {EVENT_NAMES[event]} | {pct(q['recall'])} | {pct(q['precision'])} |")
+    lines += ["", "To wynik pojedynczych próbek. Strażnik zgłasza alarm dopiero po potwierdzeniu, więc myli się rzadziej: zob. `diagnosis.md`."]
+    lines += ["", "## Czego nauczyła się sieć korelacji", "",
               "O ile zmienia się przewidywanie czujnika w wierszu, gdy czujnik w kolumnie zmieni się o swój typowy rozrzut:", "",
               "| Przewiduje | z Δp | z temperatury | z wilgotności | z nawiewu |", "|---|---:|---:|---:|---:|"]
     for i, name in enumerate(("Δp", "Temperatura", "Wilgotność", "Nawiew")):
@@ -350,6 +406,11 @@ def _write_metrics_markdown(m: dict, path: Path) -> None:
             q = m["quantization"][key]
             lines.append(f"| {name} | {kind.upper() if kind == 'int8' else kind} | {q[kind + '_bytes']} B | "
                          f"{pct(q[kind]['detection_rate_sample_level'], 2)} | {pct(q[kind]['false_positive_rate'], 2)} |")
+    lines += ["", "| Model | Format | Wagi | Poprawny komplet nazw |", "|---|---|---:|---:|"]
+    for kind in ("float32", "int8"):
+        q = m["quantization"]["events"]
+        lines.append(f"| Sieć zdarzeń | {kind.upper() if kind == 'int8' else kind} | {q[kind + '_bytes']} B | "
+                     f"{pct(q[kind]['all_events_right'], 2)} |")
     lines += ["", "W wagach INT8 sieci liczone są też przesunięcia (bias) w INT32.", "",
               "## Interpretacja", "",
               "- Detection Rate to odsetek próbek anomalii, które model uznał za anomalię; False Positive Rate to odsetek normalnych próbek uznanych za anomalię.",
@@ -365,12 +426,12 @@ def _plot_scores(scenarios: np.ndarray, labels: np.ndarray, state: np.ndarray, r
     import matplotlib.pyplot as plt
 
     names = ["normal"] + SCENARIOS
-    ticks = ["normalna\npraca", "otwarte\ndrzwi", "wentylator", "nawilżacz", "fałszywe\nΔp 2 Pa", "fałszywe\n35°C",
-             "czujnik\n+1,2°C", "ukryty spadek\nnawiewu"]
-    fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    ticks = ["normalna\npraca", "Δp 0 Pa", "nawiew\n−1000", "RH +15%", "1000°C", "35°C", "+1,2°C",
+             "wentylator", "filtr", "chłodnica", "nagrzewnica", "okno", "ukryty spadek\nnawiewu"]
+    fig, axes = plt.subplots(2, 1, figsize=(13, 7), sharex=True)
     for ax, scores, title in ((axes[0], state, "K-means: czy stan sali jest typowy?"),
                               (axes[1], relation, "Sieć korelacji: czy czujniki do siebie pasują?")):
-        # Fault scenarios show only samples labelled as anomalous.
+        # Attacks and failures show only samples from the moment they start.
         ax.boxplot([scores[(scenarios == n) & (labels == (n != "normal"))] for n in names], tick_labels=ticks, sym=".")
         ax.axhline(1, linestyle="--", color="tab:red", label="próg alarmu")
         ax.set_yscale("log")

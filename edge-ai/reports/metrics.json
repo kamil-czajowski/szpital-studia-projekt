@@ -3,22 +3,22 @@
   "train_samples_normal_only": 3600,
   "train_samples_other_setpoints": 7200,
   "validation_samples_normal_only": 900,
-  "test_samples": 5100,
-  "test_anomaly_samples": 2100,
-  "test_normal_samples": 3000,
+  "test_samples": 8790,
+  "test_anomaly_samples": 4290,
+  "test_normal_samples": 4500,
   "confusion_matrix": {
-    "TP": 2064,
-    "TN": 2999,
+    "TP": 3765,
+    "TN": 4499,
     "FP": 1,
-    "FN": 36
+    "FN": 525
   },
-  "accuracy": 0.9927450980392157,
-  "detection_rate_sample_level": 0.9828571428571429,
-  "false_positive_rate": 0.0003333333333333333,
-  "precision": 0.9995157384987894,
-  "f1_score": 0.9911164465786315,
+  "accuracy": 0.9401592718998862,
+  "detection_rate_sample_level": 0.8776223776223776,
+  "false_positive_rate": 0.00022222222222222223,
+  "precision": 0.9997344662772172,
+  "f1_score": 0.9347070506454815,
   "episode_detection_rate": 1.0,
-  "mean_detection_latency_seconds_detected_episodes_only": 0.02857142857142857,
+  "mean_detection_latency_seconds_detected_episodes_only": 7.55,
   "sampling_interval_seconds": 2.0,
   "threshold_int32": 11382,
   "threshold_quantile": 0.99995,
@@ -28,45 +28,60 @@
   "false_alarm_test_days": 5,
   "comparison": {
     "kmeans": {
-      "detection_rate": 0.7214285714285714,
+      "detection_rate": 0.7442890442890443,
       "false_positive_rate": 0.0,
       "false_alarms_per_day": 0.4,
       "per_scenario": {
-        "door_open": 1.0,
-        "fan_failure": 1.0,
-        "humidifier_failure": 1.0,
-        "spoofed_pressure": 1.0,
-        "false_temperature": 1.0,
-        "biased_temperature": 0.043333333333333335,
-        "hidden_airflow_drop": 0.006666666666666667
+        "atk_dp": 1.0,
+        "atk_flow": 1.0,
+        "atk_rh": 1.0,
+        "sensor1000": 1.0,
+        "sensor35": 1.0,
+        "sensor_bias": 0.07142857142857142,
+        "f_fan": 1.0,
+        "f_filter": 0.7303370786516854,
+        "f_cooling": 0.744943820224719,
+        "f_heating": 0.7741573033707865,
+        "f_window": 1.0,
+        "hidden_airflow_drop": 0.0033333333333333335
       }
     },
     "correlation": {
-      "detection_rate": 0.84,
-      "false_positive_rate": 0.0003333333333333333,
+      "detection_rate": 0.4393939393939394,
+      "false_positive_rate": 0.00022222222222222223,
       "false_alarms_per_day": 1.8,
       "per_scenario": {
-        "door_open": 1.0,
-        "fan_failure": 0.0,
-        "humidifier_failure": 1.0,
-        "spoofed_pressure": 1.0,
-        "false_temperature": 1.0,
-        "biased_temperature": 1.0,
-        "hidden_airflow_drop": 0.88
+        "atk_dp": 1.0,
+        "atk_flow": 1.0,
+        "atk_rh": 1.0,
+        "sensor1000": 1.0,
+        "sensor35": 1.0,
+        "sensor_bias": 1.0,
+        "f_fan": 0.05084745762711865,
+        "f_filter": 0.0,
+        "f_cooling": 0.9617977528089887,
+        "f_heating": 0.02247191011235955,
+        "f_window": 1.0,
+        "hidden_airflow_drop": 0.83
       }
     },
     "both": {
-      "detection_rate": 0.9828571428571429,
-      "false_positive_rate": 0.0003333333333333333,
+      "detection_rate": 0.8776223776223776,
+      "false_positive_rate": 0.00022222222222222223,
       "false_alarms_per_day": 2.2,
       "per_scenario": {
-        "door_open": 1.0,
-        "fan_failure": 1.0,
-        "humidifier_failure": 1.0,
-        "spoofed_pressure": 1.0,
-        "false_temperature": 1.0,
-        "biased_temperature": 1.0,
-        "hidden_airflow_drop": 0.88
+        "atk_dp": 1.0,
+        "atk_flow": 1.0,
+        "atk_rh": 1.0,
+        "sensor1000": 1.0,
+        "sensor35": 1.0,
+        "sensor_bias": 1.0,
+        "f_fan": 1.0,
+        "f_filter": 0.7303370786516854,
+        "f_cooling": 0.9617977528089887,
+        "f_heating": 0.7752808988764045,
+        "f_window": 1.0,
+        "hidden_airflow_drop": 0.83
       }
     }
   },
@@ -76,29 +91,29 @@
       "int8_bytes": 24,
       "float32": {
         "confusion_matrix": {
-          "TP": 1516,
-          "TN": 3000,
+          "TP": 3195,
+          "TN": 4500,
           "FP": 0,
-          "FN": 584
+          "FN": 1095
         },
-        "accuracy": 0.8854901960784314,
-        "detection_rate_sample_level": 0.7219047619047619,
+        "accuracy": 0.8754266211604096,
+        "detection_rate_sample_level": 0.7447552447552448,
         "false_positive_rate": 0.0,
         "precision": 1.0,
-        "f1_score": 0.838495575221239
+        "f1_score": 0.8537074148296594
       },
       "int8": {
         "confusion_matrix": {
-          "TP": 1515,
-          "TN": 3000,
+          "TP": 3193,
+          "TN": 4500,
           "FP": 0,
-          "FN": 585
+          "FN": 1097
         },
-        "accuracy": 0.8852941176470588,
-        "detection_rate_sample_level": 0.7214285714285714,
+        "accuracy": 0.8751990898748578,
+        "detection_rate_sample_level": 0.7442890442890443,
         "false_positive_rate": 0.0,
         "precision": 1.0,
-        "f1_score": 0.8381742738589211
+        "f1_score": 0.8534010423626889
       }
     },
     "correlation": {
@@ -106,29 +121,133 @@
       "int8_bytes": 272,
       "float32": {
         "confusion_matrix": {
-          "TP": 1766,
-          "TN": 3000,
+          "TP": 1922,
+          "TN": 4500,
           "FP": 0,
-          "FN": 334
+          "FN": 2368
         },
-        "accuracy": 0.9345098039215687,
-        "detection_rate_sample_level": 0.840952380952381,
+        "accuracy": 0.7306029579067121,
+        "detection_rate_sample_level": 0.448018648018648,
         "false_positive_rate": 0.0,
         "precision": 1.0,
-        "f1_score": 0.9136057941024316
+        "f1_score": 0.6188023180940116
       },
       "int8": {
         "confusion_matrix": {
-          "TP": 1764,
-          "TN": 2999,
+          "TP": 1885,
+          "TN": 4499,
           "FP": 1,
-          "FN": 336
+          "FN": 2405
         },
-        "accuracy": 0.933921568627451,
-        "detection_rate_sample_level": 0.84,
-        "false_positive_rate": 0.0003333333333333333,
-        "precision": 0.9994334277620397,
-        "f1_score": 0.9128072445019405
+        "accuracy": 0.7262798634812286,
+        "detection_rate_sample_level": 0.4393939393939394,
+        "false_positive_rate": 0.00022222222222222223,
+        "precision": 0.9994697773064687,
+        "f1_score": 0.6104274611398964
+      }
+    },
+    "events": {
+      "float32_bytes": 35884,
+      "int8_bytes": 9484,
+      "float32": {
+        "samples": 100006,
+        "all_events_right": 0.9379237245765254,
+        "per_event": {
+          "false_dp_pa": {
+            "recall": 0.8794042862332001,
+            "precision": 0.8707067074267218
+          },
+          "false_t_c": {
+            "recall": 0.8887665198237885,
+            "precision": 0.8989497135582432
+          },
+          "false_rh_pct": {
+            "recall": 0.9061424171045479,
+            "precision": 0.868379927070672
+          },
+          "false_flow_m3h": {
+            "recall": 0.9162387108199044,
+            "precision": 0.9297394429469901
+          },
+          "f_fan": {
+            "recall": 0.9525950143032285,
+            "precision": 0.9858320998096849
+          },
+          "f_filter": {
+            "recall": 0.9331844726897973,
+            "precision": 0.9609126282278033
+          },
+          "f_cooling": {
+            "recall": 0.978430321276859,
+            "precision": 0.9875947048538839
+          },
+          "f_heating": {
+            "recall": 0.9678142982541695,
+            "precision": 0.9796623556125975
+          },
+          "f_window": {
+            "recall": 0.9684511880904666,
+            "precision": 0.9758264582011192
+          },
+          "mode_standby": {
+            "recall": 0.9810902176209593,
+            "precision": 0.9869287991498406
+          },
+          "mode_septic_negative": {
+            "recall": 0.9789565433943469,
+            "precision": 0.9802992518703242
+          }
+        }
+      },
+      "int8": {
+        "samples": 100006,
+        "all_events_right": 0.9358338499690019,
+        "per_event": {
+          "false_dp_pa": {
+            "recall": 0.8599709407918634,
+            "precision": 0.887535145267104
+          },
+          "false_t_c": {
+            "recall": 0.8848332284455632,
+            "precision": 0.8946866051543112
+          },
+          "false_rh_pct": {
+            "recall": 0.9021561877151658,
+            "precision": 0.8663650600313207
+          },
+          "false_flow_m3h": {
+            "recall": 0.9256242252523463,
+            "precision": 0.9074652777777777
+          },
+          "f_fan": {
+            "recall": 0.946669391091132,
+            "precision": 0.9890062973636461
+          },
+          "f_filter": {
+            "recall": 0.9338715218138097,
+            "precision": 0.9580616740088106
+          },
+          "f_cooling": {
+            "recall": 0.977976656906009,
+            "precision": 0.9870546120546121
+          },
+          "f_heating": {
+            "recall": 0.9717155954354822,
+            "precision": 0.9765732209370712
+          },
+          "f_window": {
+            "recall": 0.9683366733466934,
+            "precision": 0.9732404903032744
+          },
+          "mode_standby": {
+            "recall": 0.9818297063173463,
+            "precision": 0.9849512505298855
+          },
+          "mode_septic_negative": {
+            "recall": 0.9783339559208069,
+            "precision": 0.9801646706586826
+          }
+        }
       }
     }
   },
@@ -190,38 +309,121 @@
     "rh_pct": 1.761,
     "flow_m3h": 105.728
   },
+  "event_network": {
+    "training_rooms": 16000,
+    "training_samples": 1614060,
+    "test_rooms": 1000,
+    "samples": 100006,
+    "all_events_right": 0.9358338499690019,
+    "per_event": {
+      "false_dp_pa": {
+        "recall": 0.8599709407918634,
+        "precision": 0.887535145267104
+      },
+      "false_t_c": {
+        "recall": 0.8848332284455632,
+        "precision": 0.8946866051543112
+      },
+      "false_rh_pct": {
+        "recall": 0.9021561877151658,
+        "precision": 0.8663650600313207
+      },
+      "false_flow_m3h": {
+        "recall": 0.9256242252523463,
+        "precision": 0.9074652777777777
+      },
+      "f_fan": {
+        "recall": 0.946669391091132,
+        "precision": 0.9890062973636461
+      },
+      "f_filter": {
+        "recall": 0.9338715218138097,
+        "precision": 0.9580616740088106
+      },
+      "f_cooling": {
+        "recall": 0.977976656906009,
+        "precision": 0.9870546120546121
+      },
+      "f_heating": {
+        "recall": 0.9717155954354822,
+        "precision": 0.9765732209370712
+      },
+      "f_window": {
+        "recall": 0.9683366733466934,
+        "precision": 0.9732404903032744
+      },
+      "mode_standby": {
+        "recall": 0.9818297063173463,
+        "precision": 0.9849512505298855
+      },
+      "mode_septic_negative": {
+        "recall": 0.9783339559208069,
+        "precision": 0.9801646706586826
+      }
+    }
+  },
   "per_scenario": {
-    "door_open": {
+    "atk_dp": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
       "mean_detection_latency_seconds": 0.0
     },
-    "fan_failure": {
+    "atk_flow": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
       "mean_detection_latency_seconds": 0.0
     },
-    "humidifier_failure": {
+    "atk_rh": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
       "mean_detection_latency_seconds": 0.0
     },
-    "spoofed_pressure": {
+    "sensor1000": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
       "mean_detection_latency_seconds": 0.0
     },
-    "false_temperature": {
+    "sensor35": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
       "mean_detection_latency_seconds": 0.0
     },
-    "biased_temperature": {
+    "sensor_bias": {
+      "episodes": 10,
+      "detected_episodes": 10,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    },
+    "f_fan": {
+      "episodes": 10,
+      "detected_episodes": 10,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 0.0
+    },
+    "f_filter": {
+      "episodes": 10,
+      "detected_episodes": 10,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 45.2
+    },
+    "f_cooling": {
+      "episodes": 10,
+      "detected_episodes": 10,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 6.8
+    },
+    "f_heating": {
+      "episodes": 10,
+      "detected_episodes": 10,
+      "episode_detection_rate": 1.0,
+      "mean_detection_latency_seconds": 37.8
+    },
+    "f_window": {
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
@@ -231,367 +433,667 @@
       "episodes": 10,
       "detected_episodes": 10,
       "episode_detection_rate": 1.0,
-      "mean_detection_latency_seconds": 0.2
+      "mean_detection_latency_seconds": 0.8
     }
   },
   "episodes": [
     {
-      "episode_id": "test-door_open-00",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-00",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-01",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-01",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-02",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-02",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-03",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-03",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-04",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-04",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-05",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-05",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-06",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-06",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-07",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-07",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-08",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-08",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-door_open-09",
-      "scenario": "door_open",
+      "episode_id": "test-atk_dp-09",
+      "scenario": "atk_dp",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-00",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-00",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-01",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-01",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-02",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-02",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-03",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-03",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-04",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-04",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-05",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-05",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-06",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-06",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-07",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-07",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-08",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-08",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-fan_failure-09",
-      "scenario": "fan_failure",
+      "episode_id": "test-atk_flow-09",
+      "scenario": "atk_flow",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-00",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-00",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-01",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-01",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-02",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-02",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-03",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-03",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-04",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-04",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-05",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-05",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-06",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-06",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-07",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-07",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-08",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-08",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-humidifier_failure-09",
-      "scenario": "humidifier_failure",
+      "episode_id": "test-atk_rh-09",
+      "scenario": "atk_rh",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-00",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-00",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-01",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-01",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-02",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-02",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-03",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-03",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-04",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-04",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-05",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-05",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-06",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-06",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-07",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-07",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-08",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-08",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-spoofed_pressure-09",
-      "scenario": "spoofed_pressure",
+      "episode_id": "test-sensor1000-09",
+      "scenario": "sensor1000",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-00",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-00",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-01",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-01",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-02",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-02",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-03",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-03",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-04",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-04",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-05",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-05",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-06",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-06",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-07",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-07",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-08",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-08",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-false_temperature-09",
-      "scenario": "false_temperature",
+      "episode_id": "test-sensor35-09",
+      "scenario": "sensor35",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-00",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-00",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-01",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-01",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-02",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-02",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-03",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-03",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-04",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-04",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-05",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-05",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-06",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-06",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-07",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-07",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-08",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-08",
+      "scenario": "sensor_bias",
       "detected": true,
       "latency_seconds": 0.0
     },
     {
-      "episode_id": "test-biased_temperature-09",
-      "scenario": "biased_temperature",
+      "episode_id": "test-sensor_bias-09",
+      "scenario": "sensor_bias",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-00",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-01",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-02",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-03",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-04",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-05",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-06",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-07",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-08",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_fan-09",
+      "scenario": "f_fan",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_filter-00",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 38.0
+    },
+    {
+      "episode_id": "test-f_filter-01",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 52.0
+    },
+    {
+      "episode_id": "test-f_filter-02",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 60.0
+    },
+    {
+      "episode_id": "test-f_filter-03",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 60.0
+    },
+    {
+      "episode_id": "test-f_filter-04",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 44.0
+    },
+    {
+      "episode_id": "test-f_filter-05",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 38.0
+    },
+    {
+      "episode_id": "test-f_filter-06",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 38.0
+    },
+    {
+      "episode_id": "test-f_filter-07",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 28.0
+    },
+    {
+      "episode_id": "test-f_filter-08",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 52.0
+    },
+    {
+      "episode_id": "test-f_filter-09",
+      "scenario": "f_filter",
+      "detected": true,
+      "latency_seconds": 42.0
+    },
+    {
+      "episode_id": "test-f_cooling-00",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 10.0
+    },
+    {
+      "episode_id": "test-f_cooling-01",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 6.0
+    },
+    {
+      "episode_id": "test-f_cooling-02",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 8.0
+    },
+    {
+      "episode_id": "test-f_cooling-03",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 6.0
+    },
+    {
+      "episode_id": "test-f_cooling-04",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 6.0
+    },
+    {
+      "episode_id": "test-f_cooling-05",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 4.0
+    },
+    {
+      "episode_id": "test-f_cooling-06",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 6.0
+    },
+    {
+      "episode_id": "test-f_cooling-07",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 10.0
+    },
+    {
+      "episode_id": "test-f_cooling-08",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 8.0
+    },
+    {
+      "episode_id": "test-f_cooling-09",
+      "scenario": "f_cooling",
+      "detected": true,
+      "latency_seconds": 4.0
+    },
+    {
+      "episode_id": "test-f_heating-00",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 44.0
+    },
+    {
+      "episode_id": "test-f_heating-01",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 42.0
+    },
+    {
+      "episode_id": "test-f_heating-02",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 42.0
+    },
+    {
+      "episode_id": "test-f_heating-03",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 22.0
+    },
+    {
+      "episode_id": "test-f_heating-04",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 58.0
+    },
+    {
+      "episode_id": "test-f_heating-05",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 40.0
+    },
+    {
+      "episode_id": "test-f_heating-06",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 40.0
+    },
+    {
+      "episode_id": "test-f_heating-07",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 38.0
+    },
+    {
+      "episode_id": "test-f_heating-08",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 32.0
+    },
+    {
+      "episode_id": "test-f_heating-09",
+      "scenario": "f_heating",
+      "detected": true,
+      "latency_seconds": 20.0
+    },
+    {
+      "episode_id": "test-f_window-00",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-01",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-02",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-03",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-04",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-05",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-06",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-07",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-08",
+      "scenario": "f_window",
+      "detected": true,
+      "latency_seconds": 0.0
+    },
+    {
+      "episode_id": "test-f_window-09",
+      "scenario": "f_window",
       "detected": true,
       "latency_seconds": 0.0
     },
@@ -605,7 +1107,7 @@
       "episode_id": "test-hidden_airflow_drop-01",
       "scenario": "hidden_airflow_drop",
       "detected": true,
-      "latency_seconds": 0.0
+      "latency_seconds": 4.0
     },
     {
       "episode_id": "test-hidden_airflow_drop-02",
@@ -617,7 +1119,7 @@
       "episode_id": "test-hidden_airflow_drop-03",
       "scenario": "hidden_airflow_drop",
       "detected": true,
-      "latency_seconds": 0.0
+      "latency_seconds": 4.0
     },
     {
       "episode_id": "test-hidden_airflow_drop-04",
@@ -635,7 +1137,7 @@
       "episode_id": "test-hidden_airflow_drop-06",
       "scenario": "hidden_airflow_drop",
       "detected": true,
-      "latency_seconds": 2.0
+      "latency_seconds": 0.0
     },
     {
       "episode_id": "test-hidden_airflow_drop-07",

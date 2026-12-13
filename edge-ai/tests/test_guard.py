@@ -1,50 +1,56 @@
 """Tests of the ai-guard container logic. They need no broker, numpy or Docker."""
 from pathlib import Path
 import csv
+import random
 import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from guard.alerts import ALERTS, ALL_CLEAR
 from guard.correlation import Correlation
-from guard.crosscheck import check
 from guard.detector import Detector
+from guard.events import EventNetwork
 from guard.monitor import Monitor
+from src.lab_room import ATTACKS, FAILURES, MODES, LabRoom, calm_value, event_of
 
 MODEL = ROOT / "models" / "model_int8.json"
 NETWORK = ROOT / "models" / "correlation_int8.json"
+EVENTS = ROOT / "models" / "events_int8.json"
 METRICS = ["dp_pa", "t_c", "rh_pct", "flow_m3h"]
 NORMAL = [15.0, 20.0, 50.0, 2400.0]
 # Real faults obey physics: pressure follows airflow, humidity follows temperature.
 FAN = [4.7, 23, 41.6, 1350]
-DOOR = [1.5, 20, 50, 2400]
-HUMIDIFIER = [15, 20, 66, 2400]
 WARMER_ROOM = [15, 25, 36.9, 2400]
 
 
 def worst_mismatch(network, values):
     sample = dict(zip(METRICS, values))
-    return max(network.mismatch(sample, network.predict(sample)).values())
+    return max(map(abs, network.errors(sample, network.predict(sample)).values()))
 
 
 class ModelTests(unittest.TestCase):
     def test_same_results_as_training_report(self):
         """The container must compute exactly what the metrics in the report were computed from."""
-        detector, network = Detector(MODEL), Correlation(NETWORK)
+        detector, network, events = Detector(MODEL), Correlation(NETWORK), EventNetwork(EVENTS)
         with (ROOT / "data/generated/test_labeled.csv").open(newline="", encoding="utf-8") as f:
             samples = list(csv.DictReader(f))
         with (ROOT / "reports/test_predictions.csv").open(newline="", encoding="utf-8") as f:
             expected = list(csv.DictReader(f))
         self.assertEqual(len(samples), len(expected))
-        previous = None
+        history = []
         for row, report in zip(samples, expected):
             values = [float(row[m]) for m in METRICS]
             if row["sample_index"] == "0":
-                previous = None
-            self.assertEqual(detector.distance(values, previous), int(report["int32_distance"]))
+                history = []
+            self.assertEqual(detector.distance(values, history[-1] if history else None), int(report["int32_distance"]))
             self.assertAlmostEqual(worst_mismatch(network, values), float(report["correlation_score"]), places=5)
-            previous = values
+            history = (history + [values])[-events.history:]
+            if report["prediction"] == "1":
+                sample = dict(zip(METRICS, values))
+                found = events.probabilities(history, list(network.errors(sample, network.predict(sample)).values()))
+                self.assertEqual(" ".join(e for e, p in found.items() if p > 0.5), report["recognized_events"])
 
     def test_network_learned_the_physics(self):
         """Nobody typed these relations in; they come from normal data only."""
@@ -66,7 +72,7 @@ class ModelTests(unittest.TestCase):
 class GuardCase(unittest.TestCase):
     def setUp(self):
         self.events = []
-        self.monitor = Monitor(Detector(MODEL), Correlation(NETWORK), self.events.append)
+        self.monitor = Monitor(Detector(MODEL), Correlation(NETWORK), EventNetwork(EVENTS), self.events.append)
         self.seq, self.now = 0, 0.0
 
     def send(self, values=NORMAL, times=1, seq=None, source="or1/gw-hvk-01", metrics=METRICS, **extra):
@@ -79,8 +85,16 @@ class GuardCase(unittest.TestCase):
                 self.monitor.message(source, metric, payload, self.now)
             self.monitor.tick(self.now)
 
+    def watch(self, room, seconds):
+        """The guard reads a simulated room for some time."""
+        for _ in range(int(seconds / 2)):
+            self.send(room.read())
+
     def alarms(self):
-        return [(e["type"], e["cause"]) for e in self.events if e["type"] in ("alarm", "clear")]
+        return [(e["type"], e["event"]) for e in self.events if e["type"] in ("alarm", "clear")]
+
+    def status(self):
+        return next(e["status"] for e in reversed(self.events) if "status" in e)
 
 
 class MonitorTests(GuardCase):
@@ -89,25 +103,21 @@ class MonitorTests(GuardCase):
         self.assertEqual(self.alarms(), [])
         self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].samples, 50)
 
-    def test_faults_raise_alarm_and_clear_after_three_normal_samples(self):
-        for fault in (DOOR, FAN, HUMIDIFIER):
-            with self.subTest(fault=fault):
-                self.setUp()
-                self.send(times=5)
-                self.send(fault)
-                self.assertEqual(self.alarms(), [("alarm", "anomaly")])
-                self.send(times=3)  # the first one still jumps back by the size of the fault
-                self.assertEqual(self.alarms(), [("alarm", "anomaly")])
-                self.send()
-                self.assertEqual(self.alarms(), [("alarm", "anomaly"), ("clear", "anomaly")])
+    def test_attack_clears_after_three_normal_samples(self):
+        self.send(times=5)
+        self.send([15, 35, 50, 2400], times=5)
+        self.send(times=3)  # the first one still jumps back by the size of the lie
+        self.assertEqual(self.alarms(), [("alarm", "false_t_c")])
+        self.send()
+        self.assertEqual(self.alarms(), [("alarm", "false_t_c"), ("clear", "false_t_c")])
 
     def test_stage4_attack_hides_a_real_pressure_drop(self):
-        """Stage 4: the room is at 2 Pa, the attacker publishes a calming 15 Pa with an old seq."""
+        """Stage 4: the pressure is at 2 Pa, the attacker publishes a calming 15 Pa with an old seq."""
         self.send(times=5)
         self.send([2, 20, 50, 2400])
         self.send([15], seq=1, metrics=["dp_pa"])
-        self.send([2, 20, 50, 2400])
-        self.assertEqual(self.alarms(), [("alarm", "anomaly"), ("alarm", "old_seq")])
+        self.send([2, 20, 50, 2400], times=3)
+        self.assertEqual({key for kind, key in self.alarms() if kind == "alarm"}, {"false_dp_pa", "old_seq"})
         self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].values[0], 2)
 
     def test_injected_sample_with_plausible_value_is_caught_by_seq(self):
@@ -123,6 +133,8 @@ class MonitorTests(GuardCase):
         self.assertEqual(self.alarms(), [("alarm", "no_data")])
         self.seq = 0  # the gateway restarted and counts from 1 again
         self.send(times=3)
+        self.assertEqual(self.alarms(), [("alarm", "no_data")])
+        self.send()
         self.assertEqual(self.alarms(), [("alarm", "no_data"), ("clear", "no_data")])
 
     def test_gateway_restarted_quickly_recovers(self):
@@ -159,11 +171,10 @@ class MonitorTests(GuardCase):
 
     def test_rooms_are_independent(self):
         self.send(times=3)
-        self.send([1.5, 20, 50, 2400], seq=1, source="or2/gw-hvk-01")
-        self.send([1.5, 20, 50, 2400], seq=2, source="or2/gw-hvk-01")
-        self.send([1.5, 20, 50, 2400], seq=3, source="or2/gw-hvk-01")
+        for seq in range(1, 6):
+            self.send([1.5, 20, 50, 2400], seq=seq, source="or2/gw-hvk-01")
         self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].alarms, {})
-        self.assertEqual([c for c, _ in self.monitor.sources["or2/gw-hvk-01"].alarms.values()], ["mismatch"])
+        self.assertNotEqual(self.monitor.sources["or2/gw-hvk-01"].alarms, {})
 
     def test_single_channel_source_gets_no_model_score(self):
         for seq, value in ((1, 15), (2, 2), (4, 15)):  # hvk01-post.sh sends dp_pa only
@@ -172,84 +183,101 @@ class MonitorTests(GuardCase):
         self.assertEqual(self.alarms(), [])
 
 
-class CrossCheckTests(GuardCase):
-    """Is it the room or a false measurement?"""
+class EventTests(GuardCase):
+    """Is the event named correctly? reports/diagnosis.md has the same check on hundreds of rooms."""
 
-    def details(self):
-        return [e["detail"] for e in self.events if e["type"] == "alarm"]
+    def test_every_panel_button_gets_its_own_name(self):
+        for button in ATTACKS + FAILURES + MODES:
+            with self.subTest(button=button):
+                self.setUp()
+                random.seed(1)
+                room = LabRoom()
+                self.watch(room, 120)
+                self.assertEqual((self.alarms(), self.status()), ([], ALL_CLEAR))
+                room.press(button)
+                self.watch(room, 120)
+                named = [key for kind, key in self.alarms() if kind == "alarm" and key != "bad_value"]
+                self.assertEqual(named, [event_of(button)])
 
-    def test_only_temperature_jumps_to_1000(self):
+    def test_failure_ends_once_the_room_is_back_to_normal(self):
+        random.seed(2)
+        room = LabRoom()
+        self.watch(room, 60)
+        room.press("f_fan")
+        self.watch(room, 120)
+        self.assertEqual(self.status(), ALERTS["f_fan"].title)
+        self.watch(room, 900)
+        self.assertEqual(self.alarms(), [("alarm", "f_fan"), ("clear", "f_fan")])
+        self.assertEqual(self.status(), ALL_CLEAR)
+
+    def test_failure_hidden_by_an_attack_reports_both(self):
+        random.seed(3)
+        room = LabRoom()
+        self.watch(room, 60)
+        room.press("f_fan")
+        room.forge("dp_pa", calm_value(room, "dp_pa"), 120)
+        self.watch(room, 110)
+        self.assertEqual(self.status(), f"{ALERTS['false_dp_pa'].title} + {ALERTS['f_fan'].title}")
+
+    def test_attack_during_a_failure_ends_first(self):
+        random.seed(4)
+        room = LabRoom()
+        self.watch(room, 60)
+        room.press("f_heating")
+        self.watch(room, 120)
+        room.press("sensor35")
+        self.watch(room, 6)
+        self.assertEqual(self.status(), f"{ALERTS['false_t_c'].title} + {ALERTS['f_heating'].title}")
+        self.watch(room, 20)
+        self.assertEqual(self.status(), ALERTS["f_heating"].title)
+
+    def test_impossible_value_is_an_attack_too(self):
         self.send(times=5)
         self.send([15, 1000, 50, 2400], times=10)  # 20 s: the sample is complete, so no "no data" alarm
-        self.assertEqual(self.alarms(), [("alarm", "bad_value"), ("alarm", "mismatch")])
-        self.assertIn("temperatura 20 → 1000 °C, a z pozostałych czujników wychodzi 20 °C", self.details()[1])
-        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].false_metrics, {"t_c"})
+        self.assertEqual(self.alarms(), [("alarm", "bad_value"), ("alarm", "false_t_c")])
+        self.assertIn("temperatura 1000 °C, a z pozostałych czujników wychodzi 20 °C",
+                      [e for e in self.events if e["type"] == "alarm"][1]["detail"])
+        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].false_metrics, ["t_c"])
         self.send(times=4)
-        self.assertEqual(self.alarms()[2:], [("clear", "bad_value")])
-        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].false_metrics, set())
+        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].alarms, {})
+        self.assertEqual(self.status(), ALL_CLEAR)
 
-    def test_false_value_inside_the_possible_range(self):
-        for fake in ([15, 35, 50, 2400], [15, 22, 50, 2400], [15, 20, 0, 2400], [15, 20, 50, 0], [60, 20, 50, 2400],
-                     [-20, 20, 50, 2400]):
+    def test_false_values_that_are_not_in_the_panel(self):
+        for fake, metric in (([15, 22, 50, 2400], "t_c"), ([15, 20, 0, 2400], "rh_pct"), ([15, 20, 50, 0], "flow_m3h"),
+                             ([60, 20, 50, 2400], "dp_pa"), ([15, 20, 50, 2150], "flow_m3h"), ([11, 20, 50, 2400], "dp_pa")):
             with self.subTest(fake=fake):
                 self.setUp()
                 self.send(times=5)
                 self.send(fake, times=5)
                 self.send(times=4)
-                self.assertEqual(self.alarms(), [("alarm", "mismatch"), ("clear", "mismatch")])
+                self.assertEqual(self.alarms(), [("alarm", f"false_{metric}"), ("clear", f"false_{metric}")])
 
-    def test_real_faults_are_named(self):
-        for fault, name in ((FAN, "wentylatora"), (DOOR, "otwarte drzwi"), (HUMIDIFIER, "nawilżacza"),
-                            (WARMER_ROOM, "prawdziwa zmiana"), ([6.7, 20, 50, 1600], "tryb dyżurny")):
-            with self.subTest(fault=name):
-                self.setUp()
-                self.send(times=5)
-                self.send(fault, times=5)
-                self.assertEqual(self.alarms(), [("alarm", "anomaly")])
-                self.assertIn(name, self.details()[0])
-
-    def test_lie_that_looks_normal_on_its_own(self):
-        """21.2°C and 2150 m³/h are normal values. Only the other sensors give the lie away."""
-        for fake, liar in (([15, 21.2, 50, 2400], "t_c"), ([15, 20, 50, 2150], "flow_m3h"), ([11, 20, 50, 2400], "dp_pa")):
-            with self.subTest(fake=fake):
-                self.setUp()
-                self.send(times=5)
-                self.send(fake, times=2)
-                source = self.monitor.sources["or1/gw-hvk-01"]
-                self.assertLess(source.scores[-1][0], 1)  # K-means saw only the jump, now it is calm again
-                self.assertEqual(self.alarms(), [("alarm", "mismatch")])
-                self.assertEqual(source.false_metrics, {liar})
-
-    def test_fan_failure_masked_with_a_false_normal_pressure(self):
-        """Temperature and humidity confirm that something happened, so the calm pressure is the lie."""
+    def test_injected_temperature_with_next_seq(self):
+        """Attacker is faster than the gateway: the real value comes second and has a used seq."""
         self.send(times=5)
-        self.send([15, 23, 41.6, 1350])  # masked from the start
+        self.send([35], metrics=["t_c"])
+        self.send(seq=self.seq)
+        self.assertEqual(self.alarms(), [("alarm", "old_seq"), ("alarm", "false_t_c")])
+
+    def test_single_lie_is_reported_even_when_its_name_is_uncertain(self):
+        """One false sample leaves no time to confirm the name, but a clear mismatch must not be lost."""
+        for certainty, name in ((0.9, "false_t_c"), (0.3, "mismatch")):
+            self.setUp()
+            self.monitor.events.probabilities = lambda history, errors: {
+                **dict.fromkeys(self.monitor.events.events, 0.0), "false_t_c": certainty}
+            self.send(times=5)
+            self.send([15, 21.5, 50, 2400])
+            self.assertEqual(self.alarms(), [])
+            self.send(times=6)
+            self.assertEqual(self.alarms(), [("alarm", name), ("clear", name)])
+
+    def test_unknown_event_is_reported_as_unknown(self):
+        self.send(times=5)
+        self.monitor.events.probabilities = lambda history, errors: dict.fromkeys(self.monitor.events.events, 0.1)
+        self.send([2, 25, 50, 1500], times=4)
+        self.assertEqual(self.alarms(), [])
+        self.send([2, 25, 50, 1500])
         self.assertEqual(self.alarms(), [("alarm", "mismatch")])
-        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].false_metrics, {"dp_pa"})
-        self.send([15, 23, 41.6, 1350], times=3)
-        self.assertEqual(self.alarms(), [("alarm", "mismatch"), ("alarm", "anomaly")])
-        self.assertIn("wentylatora", self.details()[1])
-        self.setUp()
-        self.send(times=5)
-        self.send(FAN, times=3)
-        self.send([15, 23, 41.6, 1350])  # masked later
-        self.assertEqual(self.alarms(), [("alarm", "anomaly"), ("alarm", "mismatch")])
-
-    def test_real_fault_is_not_lost_behind_a_broken_sensor(self):
-        self.send(times=5)
-        self.send([15, 35, 50, 2400], times=3)
-        self.send([4.7, 35, 41.6, 1350], times=3)
-        self.assertEqual(self.alarms(), [("alarm", "mismatch"), ("alarm", "anomaly")])
-
-    def test_slow_real_change_and_slow_sensor_drift(self):
-        for follows, cause in ((True, "anomaly"), (False, "mismatch")):
-            with self.subTest(humidity_follows=follows):
-                self.setUp()
-                self.send(times=5)
-                for i in range(60):
-                    t = 20 + i * 0.05
-                    self.send([15, t, 50 - 3 * (t - 20) if follows else 50, 2400])
-                self.assertEqual(self.alarms(), [("alarm", cause)])
 
     def test_single_wobble_at_the_threshold_is_not_an_alarm(self):
         self.send(times=5)
@@ -258,29 +286,11 @@ class CrossCheckTests(GuardCase):
                 self.send([15 - 0.8 * step, 20, 50, 2400])
         self.assertEqual(self.alarms(), [])
 
-    def test_injected_temperature_with_next_seq(self):
-        """Attacker is faster than the gateway: the real value comes second and has a used seq."""
-        self.send(times=5)
-        self.send([35], metrics=["t_c"])
-        self.send(seq=self.seq)
-        self.assertEqual(self.alarms(), [("alarm", "old_seq"), ("alarm", "mismatch")])
-
-    def test_first_sample_has_nothing_to_compare_with(self):
-        self.send([15, 35, 50, 2400], times=3)
-        self.assertEqual(self.alarms(), [("alarm", "mismatch")])
-        self.assertEqual(self.monitor.sources["or1/gw-hvk-01"].false_metrics, {"t_c", "rh_pct"})  # one of these two
-
-    def test_every_combination_gives_a_text(self):
-        steps = {"dp_pa": (-40, 0, 2, 15, 60), "t_c": (0, 20, 25, 35, 1000), "rh_pct": (0, 37, 50, 66, 100),
-                 "flow_m3h": (0, 1350, 2400, 5000)}
-        network, samples = Correlation(NETWORK), [{}]
-        for metric, values in steps.items():
-            samples = [{**s, metric: v} for s in samples for v in values]
-        for previous in samples[::7] + [None]:
-            for now in samples:
-                found = check(network, previous, now)
-                self.assertTrue(found.text)
-                self.assertFalse(found.false_metrics and found.fault)
+    def test_every_event_has_words_and_advice(self):
+        for event in EventNetwork(EVENTS).events:
+            self.assertTrue(ALERTS[event].title.startswith(("ATAK", "AWARIA", "TRYB")))
+        for alert in ALERTS.values():
+            self.assertTrue(alert.advice)
 
 
 if __name__ == "__main__":

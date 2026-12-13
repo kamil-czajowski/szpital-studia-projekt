@@ -68,9 +68,13 @@ class CorrelationNetwork:
                 result[:, i] = (np.maximum(0, inputs @ w1 + b1) @ w2 + b2) * std + mean
         return result
 
+    def errors(self, x: np.ndarray, quantized: bool = True) -> np.ndarray:
+        """Signed prediction error of each sensor, relative to its limit."""
+        return (x - self.predict(x, quantized)) / self.limits
+
     def scores(self, x: np.ndarray, quantized: bool = True) -> np.ndarray:
-        """Largest prediction error in each sample, relative to the limit; above 1 = sensors disagree."""
-        return (np.abs(x - self.predict(x, quantized)) / self.limits).max(axis=1)
+        """Largest prediction error in each sample; above 1 = sensors disagree."""
+        return np.abs(self.errors(x, quantized)).max(axis=1)
 
     def calibrate(self, normal: np.ndarray, quantile: float) -> None:
         """Limits such that only (1 - quantile) of normal samples exceed any of them."""

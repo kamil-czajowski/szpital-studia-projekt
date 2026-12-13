@@ -29,15 +29,18 @@ Podział wykonano na odrębne epizody, aby próbki z tej samej sesji nie trafia�
 | Trening: różne nastawy | 7200 | wyłącznie normalna praca, temperatura 17–26°C, nawiew 1200–2700 m³/h (jak przy rozruchu instalacji) |
 | Walidacja | 900 | wyłącznie normalna praca |
 | Kalibracja progów | 200 000 | ciągły przebieg normalnej pracy (4,6 doby), w pamięci, bez zapisu do CSV |
-| Test | 5100 | 3000 próbek normalnych i 2100 z anomalią |
+| Sieć zdarzeń | 1 614 060 | 16 000 symulowanych sal z atakami, awariami i zmianami trybu, w pamięci |
+| Test | 8790 | 4500 próbek normalnych i 4290 z anomalią |
 
-W teście jest siedem scenariuszy po 10 epizodów: trzy awarie w sali (drzwi, wentylator, nawilżacz) i cztery fałszywe pomiary. W dwóch ostatnich **każda wartość z osobna wygląda normalnie**, a nie zgadza się tylko zależność między czujnikami. Dane z ataku i awarii nie trafiają do treningu.
+W teście jest 12 scenariuszy po 10 epizodów: wszystkie przyciski z panelu symulatora (6 ataków i 5 awarii) i dodatkowy atak, w którym nawiew spada o 8%, a napastnik podaje stare Δp. W dwóch atakach (temperatura +1,2°C i stare Δp) **każda wartość z osobna wygląda normalnie**, a nie zgadza się tylko zależność między czujnikami.
+
+K-means i sieć korelacji uczą się tylko na normalnej pracy. Ataki i awarie widzi w treningu jedynie sieć zdarzeń, w innych salach niż te z testu.
 
 Pliki CSV są w `edge-ai/data/generated/`. `edge_impulse_import.csv` to plik wymiany gotowy do importu do Edge Impulse; samego importu nie wykonano.
 
-## 4. Dwa modele
+## 4. Trzy modele
 
-Oba uczą się bez nadzoru, tylko na normalnej pracy. Próbka jest anomalią, gdy zgłosi ją którykolwiek.
+Dwa pierwsze decydują, **czy** jest anomalia: wystarczy, że zgłosi ją jeden z nich. Trzeci mówi, **co** się stało.
 
 **K-means (3 centroidy) – czy stan sali jest typowy?** Wejście to cztery pomiary i cztery różnice względem poprzedniej próbki. Wynik to odległość od najbliższego centroidu.
 
@@ -52,16 +55,23 @@ Zależności nikt do sieci nie wpisał, znalazła je w danych. Tabela pokazuje, 
 | Wilgotność | +0,03 | -1,00 | – | -0,06 |
 | Nawiew | +1,05 | -0,04 | -0,04 | – |
 
-Próg każdego modelu to percentyl 99,995 na przebiegu kalibracyjnym. Tak wysoki, bo próbka przychodzi co 2 sekundy, czyli 43 200 razy na dobę: percentyl 99 dawałby setki fałszywych alarmów dziennie.
+**Sieć zdarzeń – który to atak albo awaria?** Sieć neuronowa 36 → 64 → 64 → 32 → 11 patrzy na ostatnią minutę pomiarów i na błędy sieci korelacji. Ma 11 wyjść: cztery fałszywe odczyty (Δp, temperatura, wilgotność, nawiew), pięć awarii (wentylator, filtr HEPA, chłodnica, nagrzewnica, okno) i dwa tryby (dyżur, septyczny). Wyjścia są niezależne, więc może zgłosić dwa zdarzenia naraz. Różnica, której się nauczyła: przy ataku zmienia się jeden czujnik, a przy awarii kilka, każda w swoim tempie.
+
+Gdy sieć zdarzeń nie jest pewna, Strażnik pisze „NIEZNANE ZDARZENIE”, zamiast zgadywać.
+
+Próg dwóch pierwszych modeli to percentyl 99,995 na przebiegu kalibracyjnym. Tak wysoki, bo próbka przychodzi co 2 sekundy, czyli 43 200 razy na dobę: percentyl 99 dawałby setki fałszywych alarmów dziennie.
 
 ## 5. Kwantyzacja i uruchomienie w laboratorium
 
-Oba modele działają w INT8: wejścia, centroidy, wagi i wyjścia neuronów mają po 1 bajcie, a sumy są liczone w INT32.
+Wszystkie modele działają w INT8: wejścia, centroidy, wagi i wyjścia neuronów mają po 1 bajcie, a sumy są liczone w INT32.
 
-| Model | Wagi float32 | Wagi INT8 | Detection Rate float32 → INT8 |
+| Model | Wagi float32 | Wagi INT8 | Wynik float32 → INT8 |
 |---|---:|---:|---:|
-| K-means | 96 B | 24 B | 72,2% → 72,1% |
-| Sieć korelacji | 656 B | 272 B | 84,1% → 84,0% |
+| K-means | 96 B | 24 B | Detection Rate 74,5% → 74,4% |
+| Sieć korelacji | 656 B | 272 B | Detection Rate 44,8% → 43,9% |
+| Sieć zdarzeń | 35 884 B | 9484 B | poprawny komplet nazw 93,8% → 93,6% |
+
+Sieć korelacji ma niski Detection Rate, bo w teście dużo jest awarii, przy których czujniki mówią prawdę. Ma wtedy milczeć, a awarię zgłasza K-means.
 
 Modele działają w kontenerze `ai-guard` uruchamianym razem z resztą laboratorium (`docker compose up -d --build`). Inferencja to czysty Python bez bibliotek ML; kontener zajmuje 23–36 MB pamięci.
 
@@ -72,10 +82,11 @@ Modele działają w kontenerze `ai-guard` uruchamianym razem z resztą laborator
 | Wyjście | `smartmed/mon/serwerownia-ot/ai-guard-01/`: `ai/anomaly_score`, `evt/alarm`, `state` |
 | Uprawnienia | ACL wg [docs/02 § 6](../docs/02-przeplywy-danych-dfd.md); brak prawa do poleceń `cmd` |
 | Lokalny alarm | panel <http://localhost:8001> i log kontenera; działają także bez brokera |
+| Grafana | te same komunikaty na górze dashboardu (sekcja 6) |
 
-`anomaly_score` to wyższy z dwóch wyników podzielonych przez próg, więc wartość powyżej 1 oznacza anomalię. Nagła zmiana włącza alarm od razu. Zmiana powolna musi się utrzymać przez 3 próbki (6 s), żeby alarm nie mrugał przy progu. Alarm kończy się po trzech kolejnych próbkach normalnych.
+`anomaly_score` to wyższy z dwóch wyników podzielonych przez próg, więc wartość powyżej 1 oznacza anomalię. Nagła, wyraźna zmiana włącza alarm od razu. Powolną Strażnik musi rozpoznać w 5 próbkach z rzędu (10 s), bo na początku wszystkie powolne awarie wyglądają podobnie. Alarm o ataku kończy się po 3 normalnych próbkach, a o awarii po 30 (1 min), bo sala wraca do normy powoli.
 
-W `edge-ai/firmware/` jest też K-means dla ESP32 (C++ i szkic Arduino). To dodatek: arytmetykę sprawdza test na komputerze, szkicu nie uruchomiono na płytce, a sieci korelacji w nim nie ma.
+W `edge-ai/firmware/` jest też K-means dla ESP32 (C++ i szkic Arduino). To dodatek: arytmetykę sprawdza test na komputerze, szkicu nie uruchomiono na płytce, a obu sieci w nim nie ma.
 
 ## 6. Wyniki ewaluacji
 
@@ -87,105 +98,123 @@ Odsetek wykrytych próbek anomalii:
 
 | Zdarzenie | Sam K-means | Sama sieć | Razem |
 |---|---:|---:|---:|
-| Otwarte drzwi | 100,0% | 100,0% | 100,0% |
-| Awaria wentylatora | 100,0% | 0,0% | 100,0% |
-| Awaria nawilżacza | 100,0% | 100,0% | 100,0% |
-| Fałszywe Δp = 2 Pa (atak z etapu 4) | 100,0% | 100,0% | 100,0% |
-| Czujnik temperatury pokazuje 35°C | 100,0% | 100,0% | 100,0% |
-| Czujnik temperatury zawyża o 1,2°C | 4,3% | 100,0% | 100,0% |
-| Nawiew spada o 8%, napastnik podaje stare Δp | 0,7% | 88,0% | 88,0% |
-| **Wszystkie anomalie** | 72,1% | 84,0% | 98,3% |
-| False Positive Rate | 0,00% | 0,03% | 0,03% |
+| Atak: Δp ok. 0 Pa | 100,0% | 100,0% | 100,0% |
+| Atak: nawiew −1000 m³/h | 100,0% | 100,0% | 100,0% |
+| Atak: wilgotność +15% | 100,0% | 100,0% | 100,0% |
+| Atak: temperatura 1000°C albo 35°C | 100,0% | 100,0% | 100,0% |
+| Atak: temperatura +1,2°C | 7,1% | 100,0% | 100,0% |
+| Atak: nawiew spada o 8%, napastnik podaje stare Δp | 0,3% | 83,0% | 83,0% |
+| Awaria wentylatora | 100,0% | 5,1% | 100,0% |
+| Zatkany filtr HEPA | 73,0% | 0,0% | 73,0% |
+| Awaria chłodnicy | 74,5% | 96,2% | 96,2% |
+| Awaria nagrzewnicy | 77,4% | 2,2% | 77,5% |
+| Otwarte okno | 100,0% | 100,0% | 100,0% |
+| **Wszystkie anomalie** | 74,4% | 43,9% | 87,8% |
+| False Positive Rate | 0,00% | 0,02% | 0,02% |
 | Fałszywe alarmy na dobę | 0,4 | 1,8 | 2,2 |
 
-- **Wentylator:** sieć milczy i tak ma być. Czujniki zmieniły się razem, więc mówią prawdę; awarię zgłasza K-means.
-- **Fałszywe alarmy:** 2,2 na dobę to wynik samych modeli. Cały Strażnik, który czeka na potwierdzenie powolnych zmian, miał 1 fałszywy alarm przez 5 symulowanych dób.
-- **Dwa ostatnie przypadki:** K-means zauważa najwyżej sam moment skoku, potem uznaje wartości za normalne. Fałsz zdradza dopiero zależność między czujnikami.
+- **Wentylator, filtr i nagrzewnica:** sieć prawie milczy i tak ma być. Czujniki zmieniły się razem, więc mówią prawdę; awarię zgłasza K-means.
+- **Filtr, chłodnica i nagrzewnica** psują salę powoli. Pierwsze próbki awarii są jeszcze w normie, dlatego wynik jest niższy niż 100%. Każda z tych awarii została wykryta.
+- **Temperatura +1,2°C i stare Δp:** K-means zauważa najwyżej sam moment skoku, potem uznaje wartości za normalne. Fałsz zdradza dopiero zależność między czujnikami.
+- **Fałszywe alarmy:** 2,2 na dobę to wynik samych modeli. Cały Strażnik, który czeka na potwierdzenie powolnych zmian, nie miał ani jednego przez 5 symulowanych dób.
 
-### Metryki obu modeli razem
+### Metryki wykrywania (K-means i sieć korelacji razem)
 
 | Metryka | Wynik |
 |---|---:|
-| Accuracy | 99,27% |
-| Detection Rate (sample-level) | 98,29% |
-| False Positive Rate | 0,03% |
+| Accuracy | 94,02% |
+| Detection Rate (sample-level) | 87,76% |
+| False Positive Rate | 0,02% |
 | False Positive Rate na zbiorze walidacyjnym | 0,00% |
 | Fałszywe alarmy przy normalnej pracy | 2,2 na dobę |
-| Precision | 99,95% |
-| F1-score | 99,11% |
+| Precision | 99,97% |
+| F1-score | 93,47% |
 | Detection Rate (episode-level) | 100,00% |
-| Średnia latencja wykrycia (wykryte epizody) | 0,03 s |
+| Średnia latencja wykrycia (wykryte epizody) | 7,55 s |
 
-Macierz pomyłek: TP = 2064, TN = 2999, FP = 1, FN = 36.
+Macierz pomyłek: TP = 3765, TN = 4499, FP = 1, FN = 525.
 
-![Wyniki obu modeli w scenariuszach testowych](../edge-ai/reports/anomaly_scores.png)
+![Wyniki modeli w scenariuszach testowych](../edge-ai/reports/anomaly_scores.png)
 
-Latencję liczono od pierwszej próbki anomalii do pierwszego wykrycia. Próbki są co 2 sekundy, więc w praktyce dochodzi do 2 s czekania na pomiar. Szczegóły: `edge-ai/reports/metrics.md` i `test_predictions.csv`.
+Latencję liczono od pierwszej próbki anomalii do pierwszego wykrycia. Ataki, wentylator i okno są wykrywane od razu, a średnią podnoszą powolne awarie: filtr (45 s), nagrzewnica (38 s) i chłodnica (7 s). Próbki są co 2 sekundy, więc w praktyce dochodzi do 2 s czekania na pomiar. Szczegóły: `edge-ai/reports/metrics.md` i `test_predictions.csv`.
 
 ### Test na żywo w laboratorium
 
-Strażnika sprawdzono 13.12.2026 w Dockerze, z symulatorem wysyłającym pomiary co 2 sekundy przez mTLS.
+Strażnika sprawdzono 13.12.2026 w Dockerze, z symulatorem wysyłającym pomiary co 2 sekundy przez mTLS. Kliknięto wszystkie przyciski z panelu.
 
-| Scenariusz | Reakcja Strażnika | Koniec alarmu |
-|---|---|---:|
-| Normalna praca przez 5 minut (ok. 150 próbek) | brak alarmu | – |
-| Czujnik temperatury pokazuje 1000°C przez 10 s | niemożliwa wartość; pomiary nie pasują do siebie | po 16 s |
-| Czujnik temperatury pokazuje 35°C przez 10 s | pomiary nie pasują do siebie | po 16 s |
-| **Czujnik temperatury zawyża o 1,2°C przez 30 s** | pomiary nie pasują do siebie: jest 20,9°C, a z pozostałych wychodzi 19,7°C | po 36 s |
-| Otwarte drzwi przez 10 s | anomalia, „wygląda na otwarte drzwi” | po 64 s |
-| Awaria nawilżacza | anomalia, „wygląda na awarię nawilżacza” | po 44 s |
-| Awaria wentylatora | anomalia, „wygląda na awarię wentylatora” | po 32 s |
-| Zatrzymanie symulatora | brak danych (po 10 s) | po 7 s |
-| Wyłączony broker | brak danych, panel działa dalej | 6 s po ponownym połączeniu |
-| Tryb dyżurny (`standby`) | anomalia, „tryb dyżurny albo słabszy nawiew” (po 10 s) | trwa cały czas |
-| Atak: fałszywe 35°C z kolejnym `seq`, port 1883 otwarty | powtórzony `seq`; pomiary nie pasują do siebie | po 8 s |
-| **Atak: fałszywe, ale normalnie wyglądające 21,5°C**, port 1883 otwarty | powtórzony `seq`; pomiary nie pasują do siebie | po 8 s |
-| Atak: fałszywe 15 Pa z `seq=1` przy otwartych drzwiach, port 1883 otwarty | stary numer `seq`; alarm o drzwiach trwa dalej | razem z alarmem o drzwiach |
-| Atak po włączeniu mTLS i ACL (`hvk01-post.sh`) | wiadomość odrzuca broker, do Strażnika nie dociera | – |
+| Zdarzenie | Monit Strażnika (panel i Grafana) | Po jakim czasie | Alarm trwał |
+|---|---|---:|---:|
+| Atak: Δp ≈ 0 Pa przez 10 s | ATAK: fałszywy odczyt Δp (HVK-01) | 1 s | 16 s |
+| Atak: nawiew −1000 m³/h przez 20 s | ATAK: fałszywy odczyt nawiewu (HVK-03) | 2 s | 26 s |
+| Atak: wilgotność +15% przez 20 s | ATAK: fałszywy odczyt wilgotności (HVK-02) | 2 s | 26 s |
+| Atak: temperatura 1000°C przez 10 s | ATAK: fałszywy odczyt temperatury (HVK-02) i BŁĘDNY ODCZYT | 1 s | 16 s |
+| Atak: temperatura 35°C przez 10 s | ATAK: fałszywy odczyt temperatury (HVK-02) | 2 s | 16 s |
+| **Atak: temperatura +1,2°C przez 30 s** | ATAK: fałszywy odczyt temperatury (HVK-02) | 2 s | 36 s |
+| Awaria wentylatora | AWARIA: wentylator nawiewu (HVK-04) | 4 s | 4 min |
+| Otwarte okno | AWARIA: otwarte okno albo rozszczelnienie sali | 4 s | 13 min |
+| Awaria chłodnicy | AWARIA: chłodnica (sala się grzeje i wilgotnieje) | 37 s | 11 min |
+| Zatkany filtr HEPA | AWARIA: zatkany filtr HEPA nawiewu | 58 s | 3 min |
+| Awaria nagrzewnicy | AWARIA: nagrzewnica (sala się wychładza) | 63 s | 4 min |
+| Tryb dyżurny / septyczny | TRYB: dyżur / TRYB: septyczny | 13 s / 4 s | do powrotu trybu „operacja” |
+| **Awaria wentylatora, a po 20 s fałszywa wilgotność** | oba alarmy naraz | 2 s | wentylator do końca awarii |
+| Wstrzyknięta jedna temperatura 35°C albo 21,5°C z kolejnym `seq` | ATAK: fałszywy odczyt temperatury i MOŻLIWY ATAK: powtórzony `seq` | do 6 s | 8 s |
+| Wstrzyknięty pomiar ze starym `seq` | MOŻLIWY ATAK: powtórzony albo stary numer `seq` | od razu | 8 s |
+| Zatrzymanie symulatora albo brokera | BRAK DANYCH z bramy; panel działa dalej | 10 s | do 7 s po powrocie |
+| Atak po włączeniu mTLS i ACL (`hvk01-post.sh`) | wiadomość odrzuca broker, do Strażnika nie dociera | – | – |
 
-Nagłe awarie były zgłaszane przy najbliższym pomiarze, czyli w ciągu 2 sekund. Alarm trwa, dopóki parametr nie wróci do normy. Zapis testu: [`edge-ai/reports/test-na-zywo.log`](../edge-ai/reports/test-na-zywo.log); ostatni wiersz tabeli pochodzi z osobnego przebiegu tego samego dnia.
+Każdy przycisk dostał od razu właściwą nazwę, a podczas całego testu (1,5 godziny) nie było fałszywego alarmu. Awarie trwają długo, bo sala wraca do normy z bezwładnością. Zapis testu: [`edge-ai/reports/test-na-zywo.log`](../edge-ai/reports/test-na-zywo.log).
 
-![Panel Strażnika AI: 21,35°C wygląda normalnie, ale z pozostałych czujników wychodzi 20°C](../edge-ai/reports/panel-alarm.jpg)
+Test wykrył też jeden błąd: gdy w ciągu minuty po jednym ataku przyszedł drugi, trwający jedną próbkę, sieć zdarzeń nie miała pewności i był tylko alarm o `seq`. Strażnik ma teraz regułę, że wyraźna niezgodność czujników zawsze kończy się alarmem. Ostatnie trzy wstrzyknięcia w logu są już po poprawce.
 
-Na zrzucie widać, po co jest sieć: temperatura 21,35°C mieści się w normie i K-means jej nie zgłasza (0,45), a sieć tak (2,63).
+![Panel Strażnika AI: 21,28°C wygląda normalnie, ale z pozostałych czujników wychodzi 20,1°C](../edge-ai/reports/panel-alarm.jpg)
+
+Na zrzucie widać, po co jest sieć korelacji: temperatura 21,28°C mieści się w normie i K-means jej nie zgłasza (0,43), a sieć tak (2,21).
+
+### Monity w Grafanie
+
+Na górze dashboardu jest to samo, co w panelu Strażnika: co się dzieje w sali i co zrobić. Kolor kafelka mówi, jakie to zdarzenie: fioletowy – atak, czerwony – awaria, niebieski – zmiana trybu, zielony – praca normalna. Czas ataków i awarii jest zaznaczony na wykresach, a historia alarmów z poradami jest w tabeli na dole.
+
+![Grafana: monit o awarii wentylatora, wcześniejsze ataki zaznaczone na fioletowo](../edge-ai/reports/grafana-monit.jpg)
 
 ## 7. Kontrola integralności i ograniczenia
 
-Sam model ML nie jest wiarygodnym mechanizmem uwierzytelniania danych. Kto poda wartości pasujące do siebie nawzajem, oszuka oba modele. Dlatego Strażnik osobno sprawdza numery `seq`: powtórzony lub cofnięty numer od razu wywołuje alarm, a taka wiadomość nie trafia do modelu. O tym, kto w ogóle może publikować w gałęzi bramy, decydują certyfikat mTLS i ACL. Zapisane logi z etapu 4 analizuje moduł `integrity_guard.py`.
+Sam model ML nie jest wiarygodnym mechanizmem uwierzytelniania danych. Kto poda wartości pasujące do siebie nawzajem, oszuka modele. Dlatego Strażnik osobno sprawdza numery `seq`: powtórzony lub cofnięty numer od razu wywołuje alarm, a taka wiadomość nie trafia do modelu. O tym, kto w ogóle może publikować w gałęzi bramy, decydują certyfikat mTLS i ACL. Zapisane logi z etapu 4 analizuje moduł `integrity_guard.py`.
 
-### Awaria w sali czy fałszywy pomiar?
+### Czy Strażnik dobrze nazywa zdarzenie?
 
-Rozstrzyga sieć korelacji. Jeśli czujniki do siebie pasują, zmieniła się sala. Jeśli nie, któryś kłamie: najczęściej ten, który skoczył. Strażnik podaje wtedy wartość, która wynika z pozostałych czujników, np. „temperatura 20 → 35 °C, a z pozostałych czujników wychodzi 20 °C”.
+Sprawdzono po 500 prób na zdarzenie, od kliknięcia przycisku do powrotu sali do normy (`edge-ai/evaluate_diagnosis.py`, pełna tabela: [`diagnosis.md`](../edge-ai/reports/diagnosis.md)):
 
-Ręcznie wpisana została tylko wiedza, jak wyglądają otwarte drzwi, awaria nawilżacza i awaria wentylatora (`guard/crosscheck.py`). Tego nie da się nauczyć z normalnej pracy. Te reguły nazywają alarm, ale nie decydują o jego włączeniu.
+| Zdarzenie | Pierwszy alarm ma dobrą nazwę | Średni czas do alarmu |
+|---|---:|---:|
+| 6 ataków z panelu (Δp, nawiew, wilgotność, trzy razy temperatura) | 100% | od razu |
+| Awaria wentylatora | 100% | od razu |
+| Otwarte okno | 100% | 2 s |
+| Awaria chłodnicy | 97,8% | 21 s |
+| Awaria nagrzewnicy | 100% | 48 s |
+| Zatkany filtr HEPA | 100% | 54 s |
+| Tryb dyżurny / septyczny | 99,8% / 99,0% | 6 s / 3 s |
+| Inne fałszywe wartości, których nie ma w panelu (9 rodzajów) | 97,6–100% | do 5 s |
+| Awaria wentylatora ukryta fałszywym Δp = 15 Pa | 73,0% | 5 s |
+| Awaria wentylatora ukryta fałszywym nawiewem 2400 m³/h | 10,6% | 8 s |
+| Otwarte okno ukryte fałszywym Δp = 15 Pa | 79,6% | 26 s |
 
-Z samych wartości nie da się odróżnić awarii czujnika od ataku. Pomaga numer `seq`: jeśli razem z tym alarmem pojawia się powtórzony numer, ktoś nadaje obok bramy, więc to prawdopodobnie atak. Przy poprawnej numeracji bardziej prawdopodobny jest zepsuty czujnik, ale przejęta brama wyglądałaby tak samo.
+Żadna awaria ani atak z panelu nie zostały pominięte. Przy awariach ukrytych atakiem pierwsza nazwa bywa błędna, ale właściwa pojawia się później w ponad 99% prób. Przez 5 symulowanych dób normalnej pracy nie było żadnego fałszywego alarmu.
 
-Sprawdzono po 1000 prób na scenariusz (`edge-ai/evaluate_diagnosis.py`):
-
-| Zdarzenie | Poprawnie nazwana przyczyna |
-|---|---:|
-| Otwarte drzwi, awaria wentylatora, awaria nawilżacza | ponad 99% |
-| Fałszywa temperatura: 0, 35 i 1000°C albo o 2–5°C za wysoka | 100% |
-| Fałszywe wartości w normie: temperatura +1,2°C, nawiew −10% | ponad 99% |
-| Fałszywe: wilgotność 0%, nawiew 0 m³/h, Δp 60 Pa | ponad 99% |
-| Awaria wentylatora ukryta fałszywym Δp = 15 Pa (zgłoszone jedno i drugie) | ponad 99% |
-| Fałszywe Δp = 0 Pa (wygląda jak otwarte drzwi) | 0% |
-| Fałszywa wilgotność 65% (wygląda jak awaria nawilżacza) | 0% |
-
-W dwóch ostatnich przypadkach alarm jest, ale Strażnik uznaje go za awarię w sali i dopisuje, żeby sprawdzić czujnik. Do rozróżnienia potrzebny byłby dodatkowy sygnał, np. czujnik otwarcia drzwi.
+Atak i zepsuty czujnik wyglądają w danych tak samo. Dlatego przy każdym ataku Strażnik radzi najpierw sprawdzić czujnik i logi brokera. Pomaga też numer `seq`: jeśli razem z alarmem pojawia się powtórzony numer, ktoś nadaje obok bramy.
 
 Ograniczenia:
 
-- **Dane z symulatora.** Sieć nauczyła się fizyki, którą sami zapisaliśmy w symulatorze, i na nim była sprawdzana. W prawdziwej sali zależności są słabsze i trzeba by ją nauczyć na prawdziwych pomiarach.
+- **Dane z symulatora.** Sieci nauczyły się fizyki i awarii, które sami zapisaliśmy w symulatorze, i na nim były sprawdzane. W prawdziwej sali zależności są słabsze i trzeba by je nauczyć na prawdziwych pomiarach.
 - **Spójne kłamstwo.** Kto poda cztery pasujące do siebie wartości z kolejnymi numerami `seq` (np. z przejętej bramy), nie zostanie wykryty.
 - **Komplet pomiarów.** Model ocenia salę dopiero, gdy ma wszystkie cztery parametry. W teście HVK-01 z etapu 4 sala OR3 wysyła samo Δp, więc spadek do 2 Pa nie daje alarmu Strażnika.
-- **Tryby sali.** K-means zna tylko tryb `operation`, więc w `standby` alarm trwa cały czas, ale z opisem „tryb dyżurny albo słabszy nawiew”. Podciśnienia (`septic_negative`) nie zna żaden z modeli.
+- **Otwarte drzwi sali.** Przy prawdziwych otwartych drzwiach też spada tylko Δp, tak jak przy ataku „Δp ≈ 0 Pa”. Strażnik pisze wtedy „ATAK” i prosi, żeby najpierw sprawdzić drzwi. Pewność dałby dopiero czujnik ich otwarcia.
+- **Awaria ukryta atakiem.** Gdy napastnik zasłania awarię spokojną wartością, pierwsza nazwa alarmu bywa błędna, ale awaria i tak zostaje zgłoszona.
+- **Tryby sali.** W trybie dyżurnym i septycznym alarm „TRYB” trwa cały czas. Awarii w tych trybach Strażnik nie był uczony.
 - **Drzwi serwerowni i tlen.** Korelacji otwarcia drzwi ze spadkiem ciśnienia tlenu jeszcze nie ma (issue #21).
 
 ## 8. Znaczenie pracy offline
 
-Strażnik nie korzysta z Internetu: model jest wbudowany w obraz kontenera, a inferencja odbywa się lokalnie. Gdy zniknie broker, po 10 sekundach włącza się alarm „brak danych”, a panel działa dalej. Po powrocie brokera Strażnik sam wznawia połączenie. Historia 50 ostatnich zdarzeń jest w pamięci i znika po restarcie; log kontenera zostaje do jego usunięcia.
+Strażnik nie korzysta z Internetu: model jest wbudowany w obraz kontenera, a inferencja odbywa się lokalnie. Gdy zniknie broker, po 10 sekundach włącza się alarm „BRAK DANYCH”, a panel działa dalej. Po powrocie brokera Strażnik sam wznawia połączenie. Historia 50 ostatnich zdarzeń jest w pamięci i znika po restarcie; log kontenera zostaje do jego usunięcia.
 
 Zgodnie z zasadą safety-first model nie może wyłączać wentylatorów, zmieniać nastaw ani zastępować niezależnych i certyfikowanych alarmów instalacji gazów medycznych. Utrata sieci nie może zatrzymać lokalnych funkcji regulacyjnych i alarmowych.
 
@@ -208,8 +237,8 @@ cd edge-ai
 python -m venv .venv
 # aktywacja środowiska zależnie od systemu
 pip install -r requirements.txt
-python run_pipeline.py           # dane, trening obu modeli, metryki
-python evaluate_diagnosis.py     # czy przyczyna alarmu jest dobrze nazywana (ok. 2 min)
+python run_pipeline.py           # dane, trening trzech modeli, metryki (ok. 3 min)
+python evaluate_diagnosis.py     # czy przyczyna alarmu jest dobrze nazywana (ok. 5 min)
 python -m unittest discover -s tests -v
 ```
 
