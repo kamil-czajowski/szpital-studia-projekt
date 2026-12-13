@@ -9,7 +9,7 @@ Instrukcja prowadzi przez wszystkie punkty z `zadania.txt` z **Docker Desktop** 
 ## 0. Co jest w projekcie
 
 ```
-docker-compose.yml        broker + symulator + Strażnik AI + sniffer (+ klient CLI w profilu "tools")
+docker-compose.yml        broker + symulator + Strażnik AI + historian (InfluxDB, Telegraf, Grafana) + sniffer (+ klient CLI w profilu "tools")
 emqx/emqx.conf            konfiguracja brokera: 8883 z mTLS (CN = login), 1883 wyłączony, autoryzacja
 emqx/acl.conf             reguły uprawnień (ACL)
 emqx/init-users.sh        tworzy konta hasłowe (tylko dla 1883, dowód „przed”) z haseł w .env
@@ -21,6 +21,9 @@ scripts/scada.sh          klient SCADA nodered-01 (mosquitto_sub/pub) przez mTLS
 scripts/hvk01-post.sh     powtórzenie testu HVK-01 z etapu 4 (wariant „po”) na tym brokerze
 simulator/                symulator bramy GW-HVK sali operacyjnej OR1 – 4 parametry (Python, FastAPI, paho-mqtt, MQTT 5) z panelem WWW
 sniffer/                  kontener z tcpdump podpięty do sieci brokera
+historian/telegraf/       kolektor MQTT -> InfluxDB (tożsamość historian-01, tylko odczyt z brokera)
+historian/influxdb/       skrypt tworzący tokeny InfluxDB z minimalnymi uprawnieniami (Telegraf: zapis, Grafana: odczyt)
+historian/grafana/        źródło danych i dashboard Grafany (wczytywane automatycznie przy starcie)
 ```
 
 | Usługa | Adres | Uwagi |
@@ -30,6 +33,8 @@ sniffer/                  kontener z tcpdump podpięty do sieci brokera
 | EMQX Dashboard | <http://localhost:18083> | `admin` / hasło `EMQX_DASHBOARD_PASSWORD` z `.env` |
 | MQTT bez szyfrowania | `localhost:1883` (w sieci Dockera: `emqx:1883`) | **domyślnie wyłączony**; tylko do dowodu „przed” (sekcja 6) |
 | MQTT przez TLS (mTLS) | `localhost:8883` (w sieci Dockera: `emqx:8883`) | wymaga certyfikatu klienta z naszego PKI |
+| Grafana | <http://localhost:3000> | `admin` / hasło `GRAFANA_ADMIN_PASSWORD` z `.env`; dashboard sali (sekcja 11) |
+| InfluxDB (historian OT-03) | <https://localhost:8086> | `admin` / hasło `INFLUXDB_ADMIN_PASSWORD` z `.env`; HTTPS z certyfikatem z naszego PKI |
 
 **Konfiguracja docelowa (uzgodniona w issue #29, wspólna dla etapów 3 i 4):** broker EMQX, port 8883 z obustronnym TLS. Urządzenie loguje się **certyfikatem klienta**, a jego CN staje się nazwą użytkownika (`peer_cert_as_username = cn`) – login i hasło z pakietu CONNECT są na 8883 ignorowane. Port 1883 i hasła istnieją tylko po to, żeby pokazać w Wiresharku stan „przed”.
 
@@ -51,6 +56,7 @@ Każda wiadomość ma postać `{"ts":"…","v":15.2,"u":"Pa","q":"good","seq":42
 | `gw-hvk-01` | `certs/clients/gw-hvk-01.crt` | `DEVICE_PASSWORD` w `.env` | brama GW-HVK sali operacyjnej (urządzenie; symulator) |
 | `nodered-01` | `certs/clients/nodered-01.crt` | `SCADA_PASSWORD` w `.env` | Node-RED – nadzór SCADA/BMS, jedyny wydawca poleceń |
 | `ai-guard-01` | `certs/clients/ai-guard-01.crt` | – | Strażnik AI z etapu 5: czyta telemetrię, publikuje tylko w `smartmed/mon/+/ai-guard-01/` |
+| `historian-01` | `certs/clients/historian-01.crt` | – | kolektor historiana (Telegraf): tylko subskrybuje `tele`, `evt`, `state` i wynik Strażnika AI (sekcja 11) |
 | `monitor-01`, `test-injector-01` | `certs/clients/<CN>.crt` | – | tożsamości testu HVK-01 z etapu 4 (sekcja 8) |
 
 | Temat (gałąź `smartmed/hvk/or1/gw-hvk-01/`) | gw-hvk-01 | nodered-01 |
@@ -90,6 +96,9 @@ Docker Desktop uruchamia kontenery w maszynie wirtualnej, więc ruchu symulator 
    | `EMQX_NODE_COOKIE` | wewnętrzny sekret węzła EMQX, np. wynik `openssl rand -hex 24` |
    | `DEVICE_PASSWORD` | hasło konta MQTT `gw-hvk-01` (używane tylko na 1883) |
    | `SCADA_PASSWORD` | hasło konta MQTT `nodered-01` (używane tylko na 1883) |
+   | `INFLUXDB_ADMIN_PASSWORD` | hasło użytkownika `admin` w InfluxDB (<https://localhost:8086>), co najmniej 8 znaków |
+   | `GRAFANA_ADMIN_PASSWORD` | hasło użytkownika `admin` w Grafanie (<http://localhost:3000>) |
+   | `INFLUXDB_RETENTION` | opcjonalnie – jak długo historian trzyma dane (domyślnie `30d`) |
    | `MQTT_PLAIN_ENABLE` | opcjonalnie `true` – włącza port 1883 (dowód „przed”); domyślnie wyłączony |
 
    Ograniczenia: bez spacji, przecinków i cudzysłowów wewnątrz hasła. W `EMQX_DASHBOARD_PASSWORD` i `EMQX_NODE_COOKIE` nie może być też znaku `#`, bo EMQX traktuje go w zmiennych środowiskowych jako początek komentarza. Jeśli wartość zostanie pusta lub pozostanie `Wpisz haslo`, broker nie wystartuje i wypisze, którą zmienną trzeba poprawić.
@@ -111,7 +120,8 @@ Skrypt (`openssl`, klucze EC P-256/P-384) buduje dwupoziomowe PKI zgodne z [ADR-
 1. **Root CA** – `root-ca.key` i samopodpisany `ca.crt` („Smart-Med Lab Root CA”, `pathlen:1`). Klucz Root CA **nie trafia do żadnego kontenera** – w środowisku docelowym leży offline (sejf). Służy tylko do podpisania Issuing CA.
 2. **Issuing CA** – `issuing-ca.key` i `issuing-ca.crt` podpisany przez Root CA (`pathlen:0`, nie może wystawić kolejnego CA). To on podpisuje certyfikaty brokera i urządzeń. `ca-chain.crt` = Issuing CA + Root CA.
 3. **Certyfikat serwera** – `server.key` i `server.crt` (CN=emqx, `extendedKeyUsage=serverAuth`, `subjectAltName`: `emqx`, `localhost`, `127.0.0.1`). `server.crt` zawiera też Issuing CA, więc klient, który ufa tylko Root CA, zbuduje pełny łańcuch.
-4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `ai-guard-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
+4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `ai-guard-01`, `historian-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
+5. **Certyfikaty usług HTTPS** – `certs/services/influxdb.key` i `influxdb.crt` (CN=influxdb, `serverAuth`, SAN: `influxdb`, `localhost`, `127.0.0.1`) dla historiana. Przy istniejącym PKI skrypt dogeneruje go przy zwykłym uruchomieniu.
 
 Sprawdzenie:
 ```bash
@@ -345,14 +355,94 @@ Skrypt odtwarza kolejność z `test-HVK01/post-mtls-acl/` (brama `gw-hvk-01` seq
 | `Błąd konfiguracji TLS: Brak certyfikatu klienta /certs/clients/...` | Brak certyfikatu dla tego CN: `CLIENTS="<CN>" ./scripts/generate-certs.sh`, potem `docker compose up -d simulator`. |
 | Połączenie z 1883 odrzucane (`Connection refused` / błąd sieci) | Port 1883 jest domyślnie wyłączony: `MQTT_PLAIN_ENABLE=true docker compose up -d` (sekcja 6). |
 | Po zmianie `MQTT_PLAIN_ENABLE` Wireshark/sniffer nic nie łapie (`eth0: No such device`) | Broker został odtworzony, a sniffer został przy starej sieci. Uruchom `docker compose up -d` (bez nazwy usługi). |
+| Brak danych w Grafanie, w `docker compose logs emqx` wpisy `authorization_permission_denied` dla `historian-01` | EMQX działa ze starym `acl.conf` (bez `historian-01`). Uruchom `docker compose up -d --force-recreate emqx sniffer`, potem `docker compose restart telegraf`. |
+| `bind source path does not exist: .../certs/services/influxdb.crt` albo `.../historian-01.crt` | Certyfikaty historiana jeszcze nie istnieją: `./scripts/generate-certs.sh` (istniejące PKI zostaje). |
+| Grafana: `datasource ... token` / `401 unauthorized` z InfluxDB | Wolumen tokenów nie pasuje do bazy (np. usunięto tylko jeden z wolumenów). Utwórz historian od nowa: `docker compose rm -sf influxdb telegraf grafana && docker volume rm iot-etap3_influxdb_data iot-etap3_influxdb_config iot-etap3_influx_tokens && docker compose up -d` (usuwa zebrane dane). |
+| Hasło `INFLUXDB_ADMIN_PASSWORD` / `GRAFANA_ADMIN_PASSWORD` z `.env` nie działa | Obie usługi przyjmują hasło tylko przy pierwszym starcie pustej bazy; zmiana wymaga usunięcia ich wolumenów (jak wyżej, dla Grafany `iot-etap3_grafana_data`). |
 | Nie pamiętam hasła do Dashboardu | Sprawdź `EMQX_DASHBOARD_PASSWORD` w `.env`. Jeśli zostało zmienione w panelu: `docker compose down -v && docker compose up -d` resetuje bazę brokera. |
 
 ## 10. Sprzątanie
 
 ```bash
-docker compose down        # zatrzymanie (dane brokera zostają)
-docker compose down -v     # + usunięcie wolumenu z bazą EMQX (konta, hasło Dashboardu)
+docker compose down        # zatrzymanie (dane brokera i historiana zostają)
+docker compose down -v     # + usunięcie wolumenów: baza EMQX (konta, hasło Dashboardu),
+                           #   dane i tokeny InfluxDB, ustawienia Grafany
 ```
+
+---
+
+## 11. Historian OT-03: zapis odczytów w InfluxDB i dashboard w Grafanie
+
+Odczyty z bramy trafiają do bazy szeregów czasowych, tak jak w architekturze projektu (OT-03 historian, [docs/01](../docs/01-inwentaryzacja-aktywow.md), przepływ F-16 w [docs/02](../docs/02-przeplywy-danych-dfd.md)):
+
+```
+gw-hvk-01 ──MQTT/mTLS──> EMQX ──MQTT/mTLS──> Telegraf (historian-01) ──HTTPS──> InfluxDB <──HTTPS── Grafana
+                                                                                                    ↑
+                                                                                            przeglądarka :3000
+```
+
+W architekturze docelowej szeregi czasowe zapisuje Node-RED (F-16). W labie nie ma Node-RED, więc jego rolę w tym przepływie pełni Telegraf. Zabezpieczenia:
+
+| Element | Ograniczenie |
+|---|---|
+| Telegraf → EMQX | certyfikat klienta `historian-01`; w `acl.conf` tylko **subscribe** (`tele`, `evt`, `state`, `smartmed/mon/+/+/ai/#`), żadnego publish – przejęty historian nie podrobi pomiaru ani polecenia |
+| Telegraf → InfluxDB | HTTPS z weryfikacją certyfikatu `influxdb`; token **tylko do zapisu** koszyka `telemetria` |
+| Grafana → InfluxDB | HTTPS z weryfikacją certyfikatu; token **tylko do odczytu** koszyka `telemetria` |
+| Token administratora InfluxDB | powstaje przy pierwszym starcie i zostaje tylko w kontenerze `influxdb` (nie ma go w `.env`, Telegrafie, Grafanie ani repozytorium); por. podatność OT-03 w docs/01 („token administracyjny zapisany w flow Node-RED”) |
+| Panele WWW | InfluxDB i Grafana nasłuchują tylko na `127.0.0.1`; Grafana bez rejestracji i dostępu anonimowego |
+
+Tokeny usług tworzy `historian/influxdb/init-tokens.sh` przy pierwszym starcie pustej bazy i zapisuje je w wolumenie `influx_tokens`. Każdy plik może przeczytać tylko jego właściciel: `telegraf_token` – UID Telegrafa, `grafana_token` – UID Grafany.
+
+### Co jest zapisywane
+
+Koszyk `telemetria`, organizacja `smartmed`, domyślna retencja 30 dni. Tagi pochodzą z tematu `smartmed/<zone>/<room>/<device>/…`:
+
+| Measurement | Temat | Pola | Tagi |
+|---|---|---|---|
+| `telemetry` | `…/tele/<metryka>` | `v` (wartość), `seq` | `zone`, `room`, `device`, `metric`, `unit`, `quality` |
+| `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `detail`, `src` (Strażnik AI) | `zone`, `room`, `device`, `event` |
+| `device_state` | `…/state` | `value` = `online`/`offline` | `zone`, `room`, `device` |
+| `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `anomaly`, `seq` | `zone`, `room`, `device`, `metric`, `src` |
+
+Czas punktu to chwila odbioru przez historiana, a nie pole `ts` z wiadomości. Dzięki temu podrobiona wiadomość nie może wpisać się w przeszłość ani w przyszłość.
+
+### Uruchomienie
+
+Przy istniejącym środowisku z etapu 3 wystarczą trzy kroki:
+
+```bash
+nano .env                       # dopisz INFLUXDB_ADMIN_PASSWORD i GRAFANA_ADMIN_PASSWORD (wzór w .env.example)
+./scripts/generate-certs.sh     # dogeneruje certyfikaty historian-01 i influxdb (istniejące PKI zostaje)
+docker compose up -d            # całe "up -d": EMQX musi wczytać nowy acl.conf, sniffer idzie razem z nim
+docker compose ps               # influxdb (healthy), telegraf i grafana Up
+docker compose logs telegraf    # 4x "Connected [ssl://emqx:8883]", bez błędów
+```
+
+Następnie w panelu symulatora (<http://localhost:8000>) połącz bramę przez mTLS i włącz wysyłanie pomiarów. Dashboard otwiera się po zalogowaniu do Grafany (<http://localhost:3000>), folder **Smart-Med**.
+
+Szybkie sprawdzenie zawartości bazy z konsoli (bez Grafany):
+```bash
+docker compose exec influxdb influx query --skip-verify \
+  'from(bucket:"telemetria") |> range(start:-1m) |> filter(fn:(r)=>r._measurement=="telemetry" and r._field=="v") |> last()'
+```
+(`--skip-verify` tylko dlatego, że klient w kontenerze InfluxDB nie ma Root CA laboratorium; Telegraf i Grafana certyfikat weryfikują.)
+
+### Dashboard „Smart-Med — sala operacyjna (historian OT-03)”
+
+Zmienne **Sala** i **Brama** u góry wybierają urządzenie. Panele:
+
+| Sekcja | Co pokazuje |
+|---|---|
+| Stan bieżący | stan bramy (ONLINE/OFFLINE z LWT) i ostatnie wartości 4 parametrów; kolor = poza/w paśmie alarmowym |
+| Przebiegi parametrów sali | wykresy Δp, temperatury, wilgotności i nawiewu z progami alarmu (linie przerywane); przerwa w danych > 10 s jest widoczna jako dziura w linii |
+| Zdarzenia bramy i ciągłość danych | tabela `evt/alarm`; liczba wiadomości na minutę (norma 30 na metrykę, 120 razem); liczniki powtórzonych/cofniętych numerów `seq` (replay, wstrzyknięcie) i luk w numeracji (zgubione wiadomości) |
+| Strażnik AI (etap 5) | wynik modelu (odległość / próg, alarm > 1) i tabela alarmów Strażnika; dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
+
+Progi na panelach odpowiadają trybowi sali „operacja”. Po przełączeniu sali w tryb „dyżur” albo „septyczny” brama zmienia wartość zadaną Δp i nawiewu, a progi w dashboardzie zostają takie same.
+
+📸 Do sprawozdania: dashboard po wywołaniu zakłócenia w panelu symulatora (np. **Awaria wentylatora**): spadek nawiewu i Δp, alarmy w tabeli, a przy działającym Strażniku AI także wynik powyżej progu.
+
+Dashboard jest wczytywany z pliku `historian/grafana/dashboards/sala-operacyjna.json`. Zmiany w przeglądarce nie są zapisywane, więc trwałą zmianę trzeba wprowadzić w pliku. Grafana sama wczyta go ponownie w ciągu kilkunastu sekund.
 
 ---
 
@@ -365,3 +455,4 @@ docker compose down -v     # + usunięcie wolumenu z bazą EMQX (konta, hasło D
 - [ ] Wireshark nr 1 — port 1883, jawny temat i treść (+ hasło w CONNECT) (📸)
 - [ ] Wireshark nr 2 — port 8883, handshake TLS z Certificate Request i certyfikatem klienta + Encrypted Application Data (📸)
 - [ ] Dowód ACL — logi EMQX z `authorization_permission_denied` / `not_authorized` dla PUBLISH (📸)
+- [ ] Historian — dashboard Grafany z przebiegami i alarmami po zakłóceniu w symulatorze (📸, sekcja 11)

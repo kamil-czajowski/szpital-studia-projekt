@@ -1,0 +1,1327 @@
+{
+  "uid": "smartmed-sala-operacyjna",
+  "title": "Smart-Med — sala operacyjna (historian OT-03)",
+  "description": "Telemetria bramy GW-HVK zapisana w InfluxDB przez Telegraf (historian-01, mTLS).",
+  "tags": [
+    "smart-med",
+    "hvk",
+    "historian"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "schemaVersion": 41,
+  "version": 1,
+  "links": [],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "room",
+        "label": "Sala",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb-historian"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: v.defaultBucket, tag: \"room\", start: -30d,\n  predicate: (r) => r._measurement == \"telemetry\")",
+        "definition": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: v.defaultBucket, tag: \"room\", start: -30d,\n  predicate: (r) => r._measurement == \"telemetry\")",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {},
+        "options": [],
+        "hide": 0
+      },
+      {
+        "type": "query",
+        "name": "device",
+        "label": "Brama",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb-historian"
+        },
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: v.defaultBucket, tag: \"device\", start: -30d,\n  predicate: (r) => r._measurement == \"telemetry\" and r.room == \"${room}\")",
+        "definition": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: v.defaultBucket, tag: \"device\", start: -30d,\n  predicate: (r) => r._measurement == \"telemetry\" and r.room == \"${room}\")",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {},
+        "options": [],
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Sala ${room} · brama ${device} — stan bieżący",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Brama (state)",
+      "description": "Ostatni stan z tematu …/state: online po połączeniu, offline z LWT po utracie połączenia.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device_state\" and r.room == \"${room}\" and r.device == \"${device}\")\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "online": {
+                  "text": "ONLINE",
+                  "color": "green",
+                  "index": 0
+                },
+                "offline": {
+                  "text": "OFFLINE",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^_?[Vv]alue$/",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Δp sala–korytarz",
+      "description": "Ostatni pomiar z tematu …/tele/dp_pa (ostatnia minuta). Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 4,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -1m)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"dp_pa\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: Pa",
+          "decimals": 1,
+          "displayName": "Δp sala–korytarz",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 5.1
+              },
+              {
+                "color": "red",
+                "value": 25.0
+              }
+            ]
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Temperatura",
+      "description": "Ostatni pomiar z tematu …/tele/t_c (ostatnia minuta). Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 9,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -1m)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"t_c\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 2,
+          "displayName": "Temperatura",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 17.01
+              },
+              {
+                "color": "red",
+                "value": 23.0
+              }
+            ]
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 5,
+      "title": "Wilgotność względna",
+      "description": "Ostatni pomiar z tematu …/tele/rh_pct (ostatnia minuta). Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 14,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -1m)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"rh_pct\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "humidity",
+          "decimals": 1,
+          "displayName": "Wilgotność względna",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 40.1
+              },
+              {
+                "color": "red",
+                "value": 60.0
+              }
+            ]
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 6,
+      "title": "Przepływ nawiewu",
+      "description": "Ostatni pomiar z tematu …/tele/flow_m3h (ostatnia minuta). Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 19,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -1m)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"flow_m3h\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: m³/h",
+          "decimals": 0,
+          "displayName": "Przepływ nawiewu",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 2001.0
+              },
+              {
+                "color": "red",
+                "value": 2800.0
+              }
+            ]
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 7,
+      "title": "Przebiegi parametrów sali",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
+      "title": "Δp sala–korytarz",
+      "description": "Temat …/tele/dp_pa. Linie przerywane: progi alarmu. Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"dp_pa\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: Pa",
+          "decimals": 1,
+          "displayName": "Δp sala–korytarz",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 5.1
+              },
+              {
+                "color": "red",
+                "value": 25.0
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 10000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 0.0,
+            "axisSoftMax": 30.0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 9,
+      "title": "Temperatura",
+      "description": "Temat …/tele/t_c. Linie przerywane: progi alarmu. Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"t_c\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 2,
+          "displayName": "Temperatura",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 17.01
+              },
+              {
+                "color": "red",
+                "value": 23.0
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 10000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 15.5,
+            "axisSoftMax": 24.5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "Wilgotność względna",
+      "description": "Temat …/tele/rh_pct. Linie przerywane: progi alarmu. Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"rh_pct\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "humidity",
+          "decimals": 1,
+          "displayName": "Wilgotność względna",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 40.1
+              },
+              {
+                "color": "red",
+                "value": 60.0
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 10000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 35.0,
+            "axisSoftMax": 65.0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "Przepływ nawiewu",
+      "description": "Temat …/tele/flow_m3h. Linie przerywane: progi alarmu. Progi alarmu jak w bramie dla trybu „operacja” (nadciśnienie). W trybach „dyżur” i „septyczny” brama zmienia wartość zadaną, a progi w panelu zostają.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"v\" and r.metric == \"flow_m3h\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: m³/h",
+          "decimals": 0,
+          "displayName": "Przepływ nawiewu",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 2001.0
+              },
+              {
+                "color": "red",
+                "value": 2800.0
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 10000,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            },
+            "axisSoftMin": 1800.0,
+            "axisSoftMax": 3000.0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 12,
+      "title": "Zdarzenia bramy i ciągłość danych",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 13,
+      "title": "Alarmy bramy (evt/alarm)",
+      "description": "Przejścia metryk w alarm i z powrotem do normy, publikowane przez bramę.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.room == \"${room}\" and r.device == \"${device}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()\n  |> keep(columns: [\"_time\", \"metric\", \"state\", \"v\", \"u\", \"seq\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "_time": 0,
+              "metric": 1,
+              "state": 2,
+              "v": 3,
+              "u": 4,
+              "seq": 5
+            },
+            "renameByName": {
+              "_time": "Czas",
+              "metric": "Metryka",
+              "state": "Stan",
+              "v": "Wartość",
+              "u": "Jedn.",
+              "seq": "seq"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "brak alarmów w wybranym okresie"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Czas"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "unit",
+                "value": "time: YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stan"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "OK": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "ALARM_LOW": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "ALARM_HIGH": {
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 14,
+      "title": "Wiadomości na minutę",
+      "description": "Liczba odebranych pomiarów w minucie, skumulowana po metrykach. Przy publikacji co 2 s norma to 30 na metrykę (120 razem). Spadek = utrata łączności lub zatrzymana brama, nadmiar = dodatkowy nadawca (np. wstrzyknięcie).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> aggregateWindow(every: 1m, fn: count, createEmpty: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.metric}",
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 15,
+      "title": "Powtórzone / cofnięte seq",
+      "description": "Pomiar z numerem seq nie większym od poprzedniego: powtórzenie (replay) albo wstrzyknięta wiadomość. Bez ataku zdarza się też po restarcie symulatora (licznik od nowa) i po restarcie Telegrafa (QoS 1 = doręczenie „co najmniej raz”: broker może wysłać ostatnią wiadomość drugi raz).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])\n  |> difference()\n  |> filter(fn: (r) => r._value <= 0)\n  |> group()\n  |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Powtórzone / cofnięte seq",
+          "unit": "short",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 16,
+      "title": "Luki w numeracji seq",
+      "description": "Przeskok numeru seq o więcej niż 1: zgubione wiadomości (np. chwilowa utrata połączenia).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 20,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.room == \"${room}\" and r.device == \"${device}\")\n  |> group(columns: [\"metric\"])\n  |> sort(columns: [\"_time\"])\n  |> difference()\n  |> filter(fn: (r) => r._value > 1)\n  |> group()\n  |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "Luki w numeracji seq",
+          "unit": "short",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 17,
+      "title": "Strażnik AI (etap 5, edge-ai) — wynik modelu i alarmy",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 33
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 18,
+      "title": "Wynik anomalii (odległość / próg)",
+      "description": "Wynik modelu K-means Strażnika AI dla tej sali: odległość próbki od najbliższego centroidu podzielona przez próg. Powyżej 1 (czerwona linia) próbka jest anomalią. Puste, gdy kontener ai-guard (katalog edge-ai, panel http://localhost:8001) nie działa.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ai_score\" and r._field == \"v\")\n  |> filter(fn: (r) => r.src == \"${room}/${device}\")\n  |> group(columns: [\"src\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "wynik / próg",
+          "unit": "none",
+          "decimals": 2,
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "gradientMode": "scheme",
+            "axisSoftMax": 2,
+            "spanNulls": false,
+            "insertNulls": 10000,
+            "scaleDistribution": {
+              "type": "symlog",
+              "log": 10,
+              "linearThreshold": 2
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": 19,
+      "title": "Alarmy Strażnika AI",
+      "description": "Zdarzenia z tematu smartmed/mon/…/ai-guard-01/evt/alarm dotyczące tej sali.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> keep(columns: [\"_time\", \"state\", \"cause\", \"detail\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "_time": 0,
+              "state": 1,
+              "cause": 2,
+              "detail": 3
+            },
+            "renameByName": {
+              "_time": "Czas",
+              "state": "Stan",
+              "cause": "Przyczyna",
+              "detail": "Szczegóły"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "brak alarmów w wybranym okresie"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stan"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "OK": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "ALARM": {
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Przyczyna"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "anomaly": {
+                        "text": "anomalia procesu (model AI)",
+                        "index": 0
+                      },
+                      "mismatch": {
+                        "text": "pomiary nie pasują do siebie",
+                        "index": 1
+                      },
+                      "no_data": {
+                        "text": "brak danych z bramy",
+                        "index": 2
+                      },
+                      "bad_value": {
+                        "text": "niemożliwa / uszkodzona wartość",
+                        "index": 3
+                      },
+                      "old_seq": {
+                        "text": "powtórzony seq (wstrzyknięcie?)",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Szczegóły"
+            },
+            "properties": [
+              {
+                "id": "custom.inspect",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Czas"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "unit",
+                "value": "time: YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

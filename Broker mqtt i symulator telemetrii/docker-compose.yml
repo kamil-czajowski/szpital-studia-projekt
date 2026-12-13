@@ -2,6 +2,9 @@
 #   emqx       - broker MQTT (8883 mTLS; 1883 jawnie tylko dla dowodu „przed”; 18083 panel WWW)
 #   simulator  - symulator bramy GW-HVK sali operacyjnej OR1 (4 parametry) z panelem WWW (http://localhost:8000)
 #   ai-guard   - Strażnik AI z etapu 5 (../edge-ai): wykrywa anomalie w telemetrii, panel http://localhost:8001
+#   influxdb   - historian OT-03: baza szeregów czasowych InfluxDB 2 (HTTPS https://localhost:8086)
+#   telegraf   - kolektor historiana: subskrybuje MQTT jako historian-01 (mTLS) i zapisuje do InfluxDB
+#   grafana    - dashboard telemetrii z historiana (http://localhost:3000, admin / GRAFANA_ADMIN_PASSWORD)
 #   sniffer    - tcpdump w przestrzeni sieciowej brokera -> podgląd ruchu w Wiresharku
 #   mqtt-cli   - klienci mosquitto_pub/sub do testów (np. jako nodered-01), profil "tools"
 #
@@ -135,6 +138,114 @@ services:
     restart: unless-stopped
     networks: [iot-net]
 
+  # ------------------------------------------------------------------ historian OT-03
+  influxdb:
+    image: influxdb:2.10.3
+    container_name: influxdb
+    hostname: influxdb
+    environment:
+      # pierwsza konfiguracja pustej bazy (później zmienne DOCKER_INFLUXDB_INIT_* są ignorowane)
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:?Ustaw INFLUXDB_ADMIN_PASSWORD w pliku .env}
+      DOCKER_INFLUXDB_INIT_ORG: smartmed
+      DOCKER_INFLUXDB_INIT_BUCKET: telemetria
+      DOCKER_INFLUXDB_INIT_RETENTION: ${INFLUXDB_RETENTION:-30d}
+      # HTTPS na 8086 certyfikatem z PKI laboratorium (docs/02, przepływ F-16)
+      INFLUXD_TLS_CERT: /certs/influxdb.crt
+      INFLUXD_TLS_KEY: /certs/influxdb.key
+      INFLUXD_TLS_MIN_VERSION: "1.2"
+      INFLUXD_REPORTING_DISABLED: "true"   # bez telemetrii do producenta
+    ports:
+      - "127.0.0.1:8086:8086"   # panel InfluxDB tylko z tego komputera (login: admin)
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+      - influx_tokens:/run/influx-tokens
+      - ./historian/influxdb/init-tokens.sh:/docker-entrypoint-initdb.d/init-tokens.sh:ro
+      - type: bind
+        source: ./certs/services/influxdb.crt
+        target: /certs/influxdb.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - type: bind
+        source: ./certs/services/influxdb.key
+        target: /certs/influxdb.key
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+    healthcheck:
+      test: ["CMD", "curl", "-sfk", "https://localhost:8086/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    restart: unless-stopped
+    networks: [iot-net]
+
+  telegraf:
+    image: telegraf:1.40.4
+    container_name: telegraf
+    volumes:
+      - ./historian/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      # token tylko do ZAPISU (plik telegraf_token czyta tylko UID 999 = telegraf)
+      - influx_tokens:/run/secrets:ro
+      # tylko własny certyfikat (CN = historian-01), bez kluczy innych urządzeń
+      - type: bind
+        source: ./certs/ca.crt
+        target: /certs/ca.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - type: bind
+        source: ./certs/clients/historian-01.crt
+        target: /certs/historian-01.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - type: bind
+        source: ./certs/clients/historian-01.key
+        target: /certs/historian-01.key
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+    depends_on:
+      emqx:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [iot-net]
+
+  grafana:
+    image: grafana/grafana-oss:13.0.2
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Ustaw GRAFANA_ADMIN_PASSWORD w pliku .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"   # bez pobierania wtyczek z internetu
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sala-operacyjna.json
+    ports:
+      - "127.0.0.1:3000:3000"   # dashboard tylko z tego komputera
+    volumes:
+      - ./historian/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./historian/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # token tylko do ODCZYTU (plik grafana_token czyta tylko UID 472 = grafana)
+      - influx_tokens:/run/secrets:ro
+      - type: bind
+        source: ./certs/ca.crt
+        target: /certs/ca.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [iot-net]
+
   sniffer:
     build: ./sniffer
     container_name: mqtt-sniffer
@@ -166,3 +277,7 @@ networks:
 
 volumes:
   emqx_data:
+  influxdb_data:     # dane historiana (koszyk "telemetria", retencja INFLUXDB_RETENTION)
+  influxdb_config:   # konfiguracja klienta influx z tokenem administratora (tylko w tym kontenerze)
+  influx_tokens:     # tokeny usług: telegraf_token (zapis), grafana_token (odczyt)
+  grafana_data:

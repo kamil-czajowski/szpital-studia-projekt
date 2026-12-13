@@ -1,0 +1,23 @@
+# Źródło danych Grafany: historian OT-03 (InfluxDB 2, język zapytań Flux).
+# Połączenie HTTPS z weryfikacją certyfikatu InfluxDB przez Root CA laboratorium.
+# Token ma prawo wyłącznie ODCZYTU koszyka "telemetria" (historian/influxdb/init-tokens.sh);
+# $__file{...} wczytuje go z wolumenu przy starcie, więc nie ma go w repozytorium ani w .env.
+apiVersion: 1
+
+datasources:
+  - name: Historian OT-03 (InfluxDB)
+    uid: influxdb-historian
+    type: influxdb
+    access: proxy
+    url: https://influxdb:8086
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: smartmed
+      defaultBucket: telemetria
+      tlsAuthWithCACert: true
+      timeInterval: 2s           # najmniejszy interwał = okres publikacji bramy
+    secureJsonData:
+      token: $__file{/run/secrets/grafana_token}
+      tlsCACert: $__file{/certs/ca.crt}

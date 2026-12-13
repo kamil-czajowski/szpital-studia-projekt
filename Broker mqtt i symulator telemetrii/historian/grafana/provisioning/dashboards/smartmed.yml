@@ -1,0 +1,12 @@
+# Dashboardy z katalogu historian/grafana/dashboards (wczytywane przy starcie Grafany).
+# Zmiany wprowadzone w przeglądarce nie są zapisywane - źródłem prawdy jest plik JSON w repozytorium.
+apiVersion: 1
+
+providers:
+  - name: smartmed
+    folder: Smart-Med
+    type: file
+    allowUiUpdates: false
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

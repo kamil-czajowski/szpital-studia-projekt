@@ -10,12 +10,14 @@
 #   certs/ca-chain.crt     - Issuing CA + Root CA   -> broker weryfikuje nim certyfikaty klientów
 #   certs/server.key/.crt  - broker; server.crt zawiera też Issuing CA (pełny łańcuch)
 #   certs/clients/<CN>.key/.crt - certyfikat klienta; CN = login MQTT (peer_cert_as_username = cn)
+#   certs/services/<nazwa>.key/.crt - certyfikat serwera usługi HTTPS w sieci OT (np. historian InfluxDB)
 #
 # Użycie:  ./scripts/generate-certs.sh                 (nie nadpisze istniejącego PKI;
 #                                                       dogeneruje brakujące certyfikaty klientów)
 #          FORCE=1 ./scripts/generate-certs.sh         (całe PKI od nowa)
 #          EXTRA_SAN="IP:192.168.1.50" ./scripts/generate-certs.sh   (dodatkowe nazwy brokera)
 #          CLIENTS="gw-hvo-01 nowe-urzadzenie" ./scripts/generate-certs.sh
+#          SERVICES="influxdb" ./scripts/generate-certs.sh  (certyfikaty serwerów usług HTTPS)
 set -euo pipefail
 
 # Git Bash rewrites OpenSSL's -subj value (for example /C=PL/...) as a Windows
@@ -26,14 +28,17 @@ CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
 DAYS_ROOT=7300
 DAYS_ISSUING=3650
 DAYS_LEAF=825
-# Tożsamości z inwentaryzacji (docs/02 § 6), Strażnik AI z etapu 5 oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
-CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 ai-guard-01 monitor-01 test-injector-01}"
+# Tożsamości z inwentaryzacji (docs/02 § 6), Strażnik AI z etapu 5, kolektor historiana (historian-01)
+# oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
+CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 ai-guard-01 historian-01 monitor-01 test-injector-01}"
+# Usługi HTTPS w sieci OT: historian InfluxDB (OT-03, HTTPS 8086 - przepływ F-16 w docs/02)
+SERVICES="${SERVICES:-influxdb}"
 SUBJ="/C=PL/O=Smart-Med Lab"
-mkdir -p "$CERT_DIR/clients"
+mkdir -p "$CERT_DIR/clients" "$CERT_DIR/services"
 cd "$CERT_DIR"
 
 if [[ "${FORCE:-0}" == "1" ]]; then
-  rm -f root-ca.* issuing-ca.* ca.crt ca.srl ca-chain.crt server.* clients/*
+  rm -f root-ca.* issuing-ca.* ca.crt ca.srl ca-chain.crt server.* clients/* services/*
 fi
 
 # ------------------------------------------------------------------ PKI (Root + Issuing)
@@ -108,17 +113,43 @@ EXT
   rm -f "clients/$CN.csr" "clients/$CN.ext" "clients/$CN.leaf.crt"
 done
 
-# Klucze CA tylko dla właściciela. Broker (UID 1000 "emqx") i symulator (UID 1000 "sim")
-# czytają swoje klucze z montowania, dlatego w labie klucze serwera i klientów są 644.
+# ------------------------------------------------------------------ certyfikaty usług HTTPS
+# Nazwa usługi = nazwa hosta w sieci docker compose (tak łączą się Telegraf i Grafana)
+for NAME in $SERVICES; do
+  [[ "$NAME" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "BŁĄD: niedozwolona nazwa usługi '$NAME'" >&2; exit 1; }
+  [[ -f "services/$NAME.crt" ]] && continue
+  echo "==> Certyfikat serwera usługi $NAME"
+  openssl ecparam -name prime256v1 -genkey -noout -out "services/$NAME.key"
+  openssl req -new -sha256 -key "services/$NAME.key" -out "services/$NAME.csr" -subj "$SUBJ/CN=$NAME"
+  cat > "services/$NAME.ext" <<EXT
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:$NAME,DNS:localhost,IP:127.0.0.1
+authorityKeyIdentifier=keyid
+EXT
+  openssl x509 -req -sha256 -in "services/$NAME.csr" -CA issuing-ca.crt -CAkey issuing-ca.key \
+    -CAcreateserial -days "$DAYS_LEAF" -extfile "services/$NAME.ext" -out "services/$NAME.leaf.crt"
+  cat "services/$NAME.leaf.crt" issuing-ca.crt > "services/$NAME.crt"   # pełny łańcuch, jak u brokera
+  rm -f "services/$NAME.csr" "services/$NAME.ext" "services/$NAME.leaf.crt"
+done
+
+# Klucze CA tylko dla właściciela. Broker (UID 1000 "emqx"), symulator (UID 1000 "sim"),
+# InfluxDB (UID 1000) i Telegraf (UID 999) czytają swoje klucze z montowania,
+# dlatego w labie klucze serwerów i klientów są 644.
 # W środowisku docelowym każdy klucz leży tylko na swoim urządzeniu (ESP32-S3: szyfrowany flash).
 chmod 600 root-ca.key issuing-ca.key
 chmod 644 ca.crt issuing-ca.crt ca-chain.crt server.crt server.key clients/*
+[[ -n "$(ls services)" ]] && chmod 644 services/*
 
 echo
 echo "==> Weryfikacja łańcuchów:"
 openssl verify -CAfile ca.crt -untrusted issuing-ca.crt server.crt
 for CN in $CLIENTS; do
   openssl verify -CAfile ca.crt -untrusted issuing-ca.crt "clients/$CN.crt"
+done
+for NAME in $SERVICES; do
+  openssl verify -CAfile ca.crt -untrusted issuing-ca.crt "services/$NAME.crt"
 done
 echo
 openssl x509 -in server.crt -noout -subject -issuer -dates -ext subjectAltName
