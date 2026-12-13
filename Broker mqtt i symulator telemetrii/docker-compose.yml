@@ -1,6 +1,7 @@
 # Etap 3 - bezpieczeństwo komunikacji MQTT
 #   emqx       - broker MQTT (8883 mTLS; 1883 jawnie tylko dla dowodu „przed”; 18083 panel WWW)
 #   simulator  - symulator bramy GW-HVK sali operacyjnej OR1 (4 parametry) z panelem WWW (http://localhost:8000)
+#   ai-guard   - Strażnik AI z etapu 5 (../edge-ai): wykrywa anomalie w telemetrii, panel http://localhost:8001
 #   sniffer    - tcpdump w przestrzeni sieciowej brokera -> podgląd ruchu w Wiresharku
 #   mqtt-cli   - klienci mosquitto_pub/sub do testów (np. jako nodered-01), profil "tools"
 #
@@ -98,6 +99,36 @@ services:
         read_only: true
         bind: {create_host_path: false}   # brak katalogu = błąd (najpierw scripts/generate-certs.sh)
       - ./captures:/captures
+    depends_on:
+      emqx:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [iot-net]
+
+  ai-guard:
+    build: ../edge-ai
+    container_name: ai-guard
+    environment:
+      MQTT_HOST: emqx
+    ports:
+      - "127.0.0.1:8001:8001"   # panel tylko do odczytu, bez logowania - dostępny tylko z tego komputera
+    volumes:
+      # tylko własny certyfikat (CN = ai-guard-01), bez kluczy innych urządzeń
+      - type: bind
+        source: ./certs/ca.crt
+        target: /certs/ca.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - type: bind
+        source: ./certs/clients/ai-guard-01.crt
+        target: /certs/ai-guard-01.crt
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
+      - type: bind
+        source: ./certs/clients/ai-guard-01.key
+        target: /certs/ai-guard-01.key
+        read_only: true
+        bind: {create_host_path: false}   # brak pliku = błąd (najpierw scripts/generate-certs.sh)
     depends_on:
       emqx:
         condition: service_healthy

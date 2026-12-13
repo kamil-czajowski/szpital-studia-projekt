@@ -254,4 +254,4 @@ Zapis macierzy w pliku `acl.conf` brokera EMQX (reguły od góry, pierwsza pasuj
 {deny, all}.
 ```
 
-Fragment dla HVK-01 jest wdrożony i przetestowany w [`Broker mqtt i symulator telemetrii/emqx/acl.conf`](../Broker%20mqtt%20i%20symulator%20telemetrii/emqx/acl.conf) (wyniki: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md)).
+Fragmenty dla HVK-01 i Strażnika AI są wdrożone i przetestowane w [`Broker mqtt i symulator telemetrii/emqx/acl.conf`](../Broker%20mqtt%20i%20symulator%20telemetrii/emqx/acl.conf) (wyniki: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md)).

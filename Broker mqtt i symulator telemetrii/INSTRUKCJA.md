@@ -9,7 +9,7 @@ Instrukcja prowadzi przez wszystkie punkty z `zadania.txt` z **Docker Desktop** 
 ## 0. Co jest w projekcie
 
 ```
-docker-compose.yml        broker + symulator + sniffer (+ klient CLI w profilu "tools")
+docker-compose.yml        broker + symulator + Strażnik AI + sniffer (+ klient CLI w profilu "tools")
 emqx/emqx.conf            konfiguracja brokera: 8883 z mTLS (CN = login), 1883 wyłączony, autoryzacja
 emqx/acl.conf             reguły uprawnień (ACL)
 emqx/init-users.sh        tworzy konta hasłowe (tylko dla 1883, dowód „przed”) z haseł w .env
@@ -26,6 +26,7 @@ sniffer/                  kontener z tcpdump podpięty do sieci brokera
 | Usługa | Adres | Uwagi |
 |---|---|---|
 | Panel symulatora | <http://localhost:8000> | wybór trybu: bez szyfrowania / mTLS, wybór certyfikatu klienta |
+| Panel Strażnika AI (etap 5) | <http://localhost:8001> | tylko do odczytu: wynik modelu, alarmy; kod w [`../edge-ai/`](../edge-ai/README.md) |
 | EMQX Dashboard | <http://localhost:18083> | `admin` / hasło `EMQX_DASHBOARD_PASSWORD` z `.env` |
 | MQTT bez szyfrowania | `localhost:1883` (w sieci Dockera: `emqx:1883`) | **domyślnie wyłączony**; tylko do dowodu „przed” (sekcja 6) |
 | MQTT przez TLS (mTLS) | `localhost:8883` (w sieci Dockera: `emqx:8883`) | wymaga certyfikatu klienta z naszego PKI |
@@ -49,6 +50,7 @@ Każda wiadomość ma postać `{"ts":"…","v":15.2,"u":"Pa","q":"good","seq":42
 |---|---|---|---|
 | `gw-hvk-01` | `certs/clients/gw-hvk-01.crt` | `DEVICE_PASSWORD` w `.env` | brama GW-HVK sali operacyjnej (urządzenie; symulator) |
 | `nodered-01` | `certs/clients/nodered-01.crt` | `SCADA_PASSWORD` w `.env` | Node-RED – nadzór SCADA/BMS, jedyny wydawca poleceń |
+| `ai-guard-01` | `certs/clients/ai-guard-01.crt` | – | Strażnik AI z etapu 5: czyta telemetrię, publikuje tylko w `smartmed/mon/+/ai-guard-01/` |
 | `monitor-01`, `test-injector-01` | `certs/clients/<CN>.crt` | – | tożsamości testu HVK-01 z etapu 4 (sekcja 8) |
 
 | Temat (gałąź `smartmed/hvk/or1/gw-hvk-01/`) | gw-hvk-01 | nodered-01 |
@@ -109,7 +111,7 @@ Skrypt (`openssl`, klucze EC P-256/P-384) buduje dwupoziomowe PKI zgodne z [ADR-
 1. **Root CA** – `root-ca.key` i samopodpisany `ca.crt` („Smart-Med Lab Root CA”, `pathlen:1`). Klucz Root CA **nie trafia do żadnego kontenera** – w środowisku docelowym leży offline (sejf). Służy tylko do podpisania Issuing CA.
 2. **Issuing CA** – `issuing-ca.key` i `issuing-ca.crt` podpisany przez Root CA (`pathlen:0`, nie może wystawić kolejnego CA). To on podpisuje certyfikaty brokera i urządzeń. `ca-chain.crt` = Issuing CA + Root CA.
 3. **Certyfikat serwera** – `server.key` i `server.crt` (CN=emqx, `extendedKeyUsage=serverAuth`, `subjectAltName`: `emqx`, `localhost`, `127.0.0.1`). `server.crt` zawiera też Issuing CA, więc klient, który ufa tylko Root CA, zbuduje pełny łańcuch.
-4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
+4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `ai-guard-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
 
 Sprawdzenie:
 ```bash
@@ -208,6 +210,7 @@ Pełna treść znajduje się w `emqx/acl.conf`. Do sprawozdania skopiuj listing 
 - **`gw-hvk-01`** (brama sal operacyjnych) ma prawo **zapisu (publish)** wyłącznie we **własnej gałęzi** (`<id-urządzenia>` = jej CN): pomiary `tele/…`, alarmy `evt/…`, potwierdzenia poleceń `ack/…` i stan `state` (online/offline, także LWT). Symbol `+` na poziomie `<obiekt>` obejmuje wszystkie sale obsługiwane przez bramę (`or1`, `or3`…). Ma prawo **odczytu (subscribe)** tylko poleceń adresowanych do siebie (`cmd/#`). Przejęta brama nie wyda więc polecenia innemu urządzeniu, nie podrobi pomiarów innej strefy (np. ciśnienia tlenu `smartmed/gaz/…`) i nie podsłucha reszty szpitala.
 - **`nodered-01`** (Node-RED – nadzór SCADA/BMS) ma **odczyt** całego drzewa `smartmed/#` i **zapis** wyłącznie do tematów poleceń `cmd/…` stref, które przyjmują polecenia (HVK, HVO). **Nie może publikować w `tele/…`**, więc nie podrobi pomiaru żadnego urządzenia (integralność danych). Strefy gazów medycznych i zasilania nie przyjmują poleceń w ogóle (ADR-02), więc nie ma dla nich reguły `cmd`.
 - **Walidacja w bramie (warstwa aplikacji):** ACL decyduje, *kto* może wysłać polecenie; brama dodatkowo sprawdza *treść* – zmiana trybu sali wymaga dwóch różnych zatwierdzających (`approved_by`, ADR-06) i rosnącego `seq` (ochrona przed powtórzeniem). Odrzucenie trafia na `ack/mode` z `"result":"rejected"`.
+- **`ai-guard-01`** (Strażnik AI) – **odczyt** telemetrii i zdarzeń, **zapis** tylko we własnej gałęzi `smartmed/mon/…`. Nie ma prawa do `cmd`, więc nawet przejęty nie zmieni nastaw wentylacji.
 - **`monitor-01`** – odbiornik testu HVK-01 z etapu 4: tylko czyta telemetrię sali OR3. **`test-injector-01`** ma ważny certyfikat, ale żadnej reguły – więc nic nie może.
 - **`{deny, all}.`** oraz- **`{deny, all}.`** oraz `authorization.no_match = deny` w `emqx.conf` odrzucają wszystko, czego jawnie nie dozwolono. Obejmuje to subskrypcję `#` („podsłuch całego brokera”) i tematów systemowych `$SYS/#`. Tak działa domyślna odmowa (*default deny*) i zasada najmniejszych uprawnień (*least privilege*).
 - `authorization.cache.enable = false`, więc każda operacja jest sprawdzana na bieżąco.
@@ -312,6 +315,7 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
   ```
   Polecenia: `cmd/mode` – `{"mode":"operation|standby|septic_negative","req":…,"approved_by":[…],"seq":…}`; `cmd/config` – `set_interval`, `start`, `stop`. Te same polecenia są w panelu jako presety „SCADA: …” (zaloguj się wtedy jako `nodered-01`).
 - Zakłócenia procesu w panelu (**Otwarte drzwi**, **Awaria wentylatora**, **Awaria nawilżacza**) wywołują alarm parametru: kafelek robi się czerwony, a brama publikuje `evt/alarm` (wejście w alarm i powrót do normy) – widać to w `./scripts/scada.sh sub`.
+- **Czujnik temp. pokazuje 1000°C / 35°C** – przez 10 s kłamie sam czujnik, a sala się nie zmienia. Strażnik AI (<http://localhost:8001>) pisze wtedy „pomiary nie pasują do siebie (awaria czujnika albo atak)”.
 - Dashboard → **Access Control → Authorization → File** zawiera statystyki `allow`/`deny`.
 - Klient bez certyfikatu: `./scripts/scada.sh nocert` → `tlsv13 alert certificate required`, w logu brokera `certificate_required`.
 
@@ -331,6 +335,7 @@ Skrypt odtwarza kolejność z `test-HVK01/post-mtls-acl/` (brama `gw-hvk-01` seq
 | `emqx-broker` kończy pracę z komunikatem `BŁĄD: ustaw wartość ...` | W `.env` zostało `Wpisz haslo` albo wartość zawiera niedozwolony znak. Popraw ją i uruchom `docker compose up -d`. |
 | Hasło z `.env` nie działa (MQTT lub Dashboard) | Hasło zmieniono po pierwszym starcie brokera: `docker compose down -v && docker compose up -d`. |
 | `bind source path does not exist: .../certs/ca.crt` | Najpierw `./scripts/generate-certs.sh`. Jeśli pliki istnieją, a błąd nadal występuje, ponów `docker compose up -d` (Docker Desktop czasem odświeża widok katalogu z opóźnieniem). |
+| `bind source path does not exist: .../ai-guard-01.crt` albo `Broker odrzucił subskrypcję` w `docker logs ai-guard` | Lab był uruchomiony przed dodaniem Strażnika AI. Dogeneruj certyfikat i wczytaj nowe ACL: `docker compose down && ./scripts/generate-certs.sh && docker compose up -d --build`. |
 | `emqx-broker` nie jest `healthy` | `docker compose logs emqx` — najczęściej błąd w `emqx.conf` lub `acl.conf` (każda reguła musi kończyć się kropką). |
 | Wireshark: „Couldn't run dumpcap” / brak uprawnień | Wyloguj się i zaloguj ponownie (grupa `wireshark`) albo użyj `./scripts/capture-to-file.sh plain`, a potem `wireshark captures/<plik>.pcap` (otwarcie pliku nie wymaga uprawnień). |
 | Wireshark pusty | Ruch pojawia się dopiero po akcji w panelu. Przy TLS najpierw uruchom skrypt, potem kliknij **Połącz**. |

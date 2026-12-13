@@ -1,0 +1,21 @@
+{
+  "expected_client": "gw-hvk-01",
+  "findings_count": 2,
+  "findings": [
+    {
+      "timestamp": "2026-11-18T14:16:10.9323239Z",
+      "topic": "smartmed/hvk/or3/gw-hvk-01/tele/dp_pa",
+      "severity": "high",
+      "code": "UNEXPECTED_PUBLISHER",
+      "detail": "Temat urządzenia gw-hvk-01 opublikował klient test-injector-01."
+    },
+    {
+      "timestamp": "2026-11-28T15:46:13.287Z",
+      "topic": "smartmed/hvk/or3/gw-hvk-01/tele/dp_pa",
+      "severity": "warning",
+      "code": "SEQUENCE_GAP",
+      "detail": "Brak ciągłości seq: 2 -> 4; możliwa utrata lub odrzucenie wiadomości."
+    }
+  ],
+  "note": "Wynik dotyczy logów laboratoryjnych; wiarygodność tożsamości nadawcy w produkcji wymaga powiązania z certyfikatem mTLS."
+}

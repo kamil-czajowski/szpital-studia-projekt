@@ -26,8 +26,8 @@ CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
 DAYS_ROOT=7300
 DAYS_ISSUING=3650
 DAYS_LEAF=825
-# Tożsamości z inwentaryzacji (docs/02 § 6) oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
-CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 monitor-01 test-injector-01}"
+# Tożsamości z inwentaryzacji (docs/02 § 6), Strażnik AI z etapu 5 oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
+CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 ai-guard-01 monitor-01 test-injector-01}"
 SUBJ="/C=PL/O=Smart-Med Lab"
 mkdir -p "$CERT_DIR/clients"
 cd "$CERT_DIR"
