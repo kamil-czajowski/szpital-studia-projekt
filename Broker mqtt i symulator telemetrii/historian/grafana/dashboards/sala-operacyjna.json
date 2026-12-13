@@ -25,7 +25,7 @@
     ]
   },
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
   "links": [],
   "annotations": {
     "list": [
@@ -1071,7 +1071,7 @@
     {
       "type": "row",
       "id": 17,
-      "title": "Strażnik AI (etap 5, edge-ai) — wynik modelu i alarmy",
+      "title": "Strażnik AI (etap 5, edge-ai) — stan, wyniki modeli i alarmy",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1082,17 +1082,17 @@
       "panels": []
     },
     {
-      "type": "timeseries",
-      "id": 18,
-      "title": "Wynik anomalii (odległość / próg)",
-      "description": "Wynik modelu K-means Strażnika AI dla tej sali: odległość próbki od najbliższego centroidu podzielona przez próg. Powyżej 1 (czerwona linia) próbka jest anomalią. Puste, gdy kontener ai-guard (katalog edge-ai, panel http://localhost:8001) nie działa.",
+      "type": "stat",
+      "id": 20,
+      "title": "Strażnik AI – stan sali",
+      "description": "To samo co lampka w panelu Strażnika (http://localhost:8001): „Praca normalna” albo przyczyny alarmów trwających od ostatniego „koniec” (Strażnik zamyka alarm po serii normalnych próbek). Opisy i wartości próbek są w tabeli „Alarmy Strażnika AI”.",
       "datasource": {
         "type": "influxdb",
         "uid": "influxdb-historian"
       },
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 4,
+        "w": 18,
         "x": 0,
         "y": 34
       },
@@ -1103,12 +1103,164 @@
             "uid": "influxdb-historian"
           },
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ai_score\" and r._field == \"v\")\n  |> filter(fn: (r) => r.src == \"${room}/${device}\")\n  |> group(columns: [\"src\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: false)"
+          "query": "import \"array\"\n\nevents = from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> sort(columns: [\"_time\"])\n\nended = events\n  |> filter(fn: (r) => r.state == \"OK\")\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> findColumn(fn: (key) => true, column: \"_time\")\nsince = if length(arr: ended) > 0 then ended[0] else 1970-01-01T00:00:00Z\nactive = events\n  |> filter(fn: (r) => r.state == \"ALARM\" and r._time > since)\n  |> unique(column: \"cause\")\n  |> keep(columns: [\"cause\"])\ncauses = active |> findColumn(fn: (key) => true, column: \"cause\")\n\nif length(arr: causes) > 0 then active else array.from(rows: [{cause: \"normal\"}])"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "displayName": "wynik / próg",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "normal": {
+                  "text": "Praca normalna",
+                  "color": "green",
+                  "index": 0
+                },
+                "anomaly": {
+                  "text": "ALARM: anomalia procesu (model AI)",
+                  "color": "red",
+                  "index": 1
+                },
+                "mismatch": {
+                  "text": "ALARM: pomiary nie pasują do siebie (awaria czujnika albo atak)",
+                  "color": "red",
+                  "index": 2
+                },
+                "no_data": {
+                  "text": "ALARM: brak danych z bramy",
+                  "color": "red",
+                  "index": 3
+                },
+                "bad_value": {
+                  "text": "ALARM: niemożliwa albo uszkodzona wartość",
+                  "color": "red",
+                  "index": 4
+                },
+                "old_seq": {
+                  "text": "ALARM: powtórzony albo stary numer seq (możliwe wstrzyknięcie)",
+                  "color": "red",
+                  "index": 5
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "noValue": "brak danych"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^cause$/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 18
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "id": 21,
+      "title": "Strażnik AI (state)",
+      "description": "Stan kontenera ai-guard (temat smartmed/mon/…/ai-guard-01/state, retained + LWT).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 34
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: -30d)\n  |> filter(fn: (r) => r._measurement == \"device_state\" and r.device == \"ai-guard-01\")\n  |> group()\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "online": {
+                  "text": "ONLINE",
+                  "color": "green",
+                  "index": 0
+                },
+                "offline": {
+                  "text": "OFFLINE",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "noValue": "nie działa"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^_value$/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 18,
+      "title": "Wyniki modeli Strażnika (wynik / próg)",
+      "description": "Strażnik ma dwa modele. Stan (K-means): jak daleko próbka jest od normalnej pracy sali. Zgodność (sieć korelacji): czy czujniki pasują do siebie – sieć przewiduje każdy parametr z pozostałych. Powyżej 1 (przerywana linia) próbka jest nietypowa; alarm wynika z wyższego z dwóch wyników. Oba wyniki są zapisywane od aktualizacji Telegrafa, wcześniejsze próbki mają tylko wspólny wynik.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-historian"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 38
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-historian"
+          },
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ai_score\" and (r._field == \"kmeans\" or r._field == \"correlation\"))\n  |> filter(fn: (r) => r.src == \"${room}/${device}\")\n  |> group(columns: [\"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: max, createEmpty: false)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
           "unit": "none",
           "decimals": 2,
           "min": 0,
@@ -1131,9 +1283,9 @@
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "showPoints": "never",
-            "gradientMode": "scheme",
+            "gradientMode": "none",
             "axisSoftMax": 2,
             "spanNulls": false,
             "insertNulls": 10000,
@@ -1147,14 +1299,55 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kmeans"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Stan (K-means)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "correlation"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Zgodność (sieć korelacji)"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "showLegend": false
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "single"
+          "mode": "multi"
         }
       }
     },
@@ -1162,7 +1355,7 @@
       "type": "table",
       "id": 19,
       "title": "Alarmy Strażnika AI",
-      "description": "Zdarzenia z tematu smartmed/mon/…/ai-guard-01/evt/alarm dotyczące tej sali.",
+      "description": "Zdarzenia z tematu smartmed/mon/…/ai-guard-01/evt/alarm dotyczące tej sali, opisane tak jak w historii alarmów Strażnika (http://localhost:8001). „koniec” = Strażnik zamknął alarm po serii normalnych próbek. Próbka = wartości 4 parametrów w chwili alarmu.",
       "datasource": {
         "type": "influxdb",
         "uid": "influxdb-historian"
@@ -1171,7 +1364,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 34
+        "y": 38
       },
       "targets": [
         {
@@ -1180,7 +1373,7 @@
             "uid": "influxdb-historian"
           },
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> keep(columns: [\"_time\", \"state\", \"cause\", \"detail\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
+          "query": "import \"strings\"\n\nfrom(bucket: v.defaultBucket)\n|> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"event\" and r.zone == \"mon\" and r.event == \"alarm\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.src and r.src == \"${room}/${device}\")\n  |> group()\n  |> map(fn: (r) => {\n      parts = strings.splitN(v: r.detail, t: \" [\", i: 2)\n      return {r with\n        detail: parts[0],\n        sample: if length(arr: parts) > 1 then strings.trimSuffix(v: parts[1], suffix: \"]\") else \"\"}\n    })\n  |> keep(columns: [\"_time\", \"state\", \"cause\", \"detail\", \"sample\"])\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 100)"
         }
       ],
       "transformations": [
@@ -1191,13 +1384,15 @@
               "_time": 0,
               "state": 1,
               "cause": 2,
-              "detail": 3
+              "detail": 3,
+              "sample": 4
             },
             "renameByName": {
               "_time": "Czas",
               "state": "Stan",
               "cause": "Przyczyna",
-              "detail": "Szczegóły"
+              "detail": "Opis",
+              "sample": "Próbka"
             }
           }
         }
@@ -1232,12 +1427,14 @@
                   {
                     "type": "value",
                     "options": {
-                      "OK": {
-                        "color": "green",
+                      "ALARM": {
+                        "text": "ALARM",
+                        "color": "red",
                         "index": 0
                       },
-                      "ALARM": {
-                        "color": "red",
+                      "OK": {
+                        "text": "koniec",
+                        "color": "green",
                         "index": 1
                       }
                     }
@@ -1254,7 +1451,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 230
+                "value": 260
               },
               {
                 "id": "mappings",
@@ -1267,7 +1464,7 @@
                         "index": 0
                       },
                       "mismatch": {
-                        "text": "pomiary nie pasują do siebie",
+                        "text": "pomiary nie pasują do siebie (awaria czujnika albo atak)",
                         "index": 1
                       },
                       "no_data": {
@@ -1275,11 +1472,11 @@
                         "index": 2
                       },
                       "bad_value": {
-                        "text": "niemożliwa / uszkodzona wartość",
+                        "text": "niemożliwa albo uszkodzona wartość",
                         "index": 3
                       },
                       "old_seq": {
-                        "text": "powtórzony seq (wstrzyknięcie?)",
+                        "text": "powtórzony albo stary numer seq (możliwe wstrzyknięcie)",
                         "index": 4
                       }
                     }
@@ -1291,7 +1488,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Szczegóły"
+              "options": "Opis"
             },
             "properties": [
               {
@@ -1313,6 +1510,22 @@
               {
                 "id": "unit",
                 "value": "time: YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Próbka"
+            },
+            "properties": [
+              {
+                "id": "custom.inspect",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 270
               }
             ]
           }

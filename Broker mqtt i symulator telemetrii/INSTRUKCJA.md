@@ -415,7 +415,7 @@ Koszyk `telemetria`, organizacja `smartmed`, domyślna retencja 30 dni. Tagi poc
 | `telemetry` | `…/tele/<metryka>` | `v` (wartość), `seq` | `zone`, `room`, `device`, `metric`, `unit`, `quality` |
 | `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `detail`, `src` (Strażnik AI) | `zone`, `room`, `device`, `event` |
 | `device_state` | `…/state` | `value` = `online`/`offline` | `zone`, `room`, `device` |
-| `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `anomaly`, `seq` | `zone`, `room`, `device`, `metric`, `src` |
+| `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `kmeans` (stan sali), `correlation` (zgodność czujników), `anomaly`, `seq` | `zone`, `room`, `device`, `metric`, `src` |
 
 Czas punktu to chwila odbioru przez historiana, a nie pole `ts` z wiadomości. Dzięki temu podrobiona wiadomość nie może wpisać się w przeszłość ani w przyszłość.
 
@@ -449,7 +449,7 @@ Zmienne **Sala** i **Brama** u góry wybierają urządzenie. Panele:
 | Stan bieżący | stan bramy (ONLINE/OFFLINE z LWT) i ostatnie wartości 4 parametrów; kolor = poza/w paśmie alarmowym |
 | Przebiegi parametrów sali | wykresy Δp, temperatury, wilgotności i nawiewu z progami alarmu (linie przerywane); przerwa w danych > 10 s jest widoczna jako dziura w linii |
 | Zdarzenia bramy i ciągłość danych | tabela `evt/alarm`; liczba wiadomości na minutę (norma 30 na metrykę, 120 razem); liczniki powtórzonych/cofniętych numerów `seq` (replay, wstrzyknięcie) i luk w numeracji (zgubione wiadomości) |
-| Strażnik AI (etap 5) | wynik modelu (odległość / próg, alarm > 1) i tabela alarmów Strażnika; dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
+| Strażnik AI (etap 5) | stan sali jak lampka w panelu Strażnika („Praca normalna” albo przyczyny trwających alarmów) i stan kontenera `ai-guard`; wyniki obu modeli: stan (K-means) i zgodność czujników (sieć korelacji), alarm > 1; tabela alarmów z przyczyną, opisem i wartościami próbki, „koniec” = alarm zamknięty. Dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
 
 Progi na panelach odpowiadają trybowi sali „operacja”. Po przełączeniu sali w tryb „dyżur” albo „septyczny” brama zmienia wartość zadaną Δp i nawiewu, a progi w dashboardzie zostają takie same.
 
