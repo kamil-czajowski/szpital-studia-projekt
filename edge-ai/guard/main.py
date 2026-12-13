@@ -16,6 +16,7 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
+from guard.correlation import Correlation
 from guard.detector import Detector
 from guard.monitor import Monitor
 
@@ -61,7 +62,8 @@ def on_event(event: dict) -> None:
     kind, source = event["type"], event["source"]
     if kind == "score":
         publish("ai/anomaly_score", {"ts": event["ts"], "v": event["score"], "u": "x_threshold", "q": "good",
-                                     "seq": event["seq"], "src": source, "anomaly": event["anomaly"]})
+                                     "seq": event["seq"], "src": source, "anomaly": event["anomaly"],
+                                     "kmeans": event["kmeans"], "correlation": event["correlation"]})
         return
     if kind == "gap":
         log(f"UWAGA  {source}  luka w numeracji: {event['detail']}")
@@ -74,7 +76,8 @@ def on_event(event: dict) -> None:
     publish("evt/alarm", entry)
 
 
-monitor = Monitor(Detector(HERE.parent / "models" / "model_int8.json"), on_event)
+MODELS = HERE.parent / "models"
+monitor = Monitor(Detector(MODELS / "model_int8.json"), Correlation(MODELS / "correlation_int8.json"), on_event)
 
 
 def on_connect(c, userdata, flags, reason, properties) -> None:
@@ -118,7 +121,7 @@ def snapshot() -> dict:
             "broker": broker["connected"],
             "metrics": monitor.detector.metrics,
             "sources": [{
-                "name": s.name, "values": s.values, "samples": s.samples, "anomalies": s.anomalies,
+                "name": s.name, "values": s.values, "expected": s.expected, "samples": s.samples, "anomalies": s.anomalies,
                 "seq_gaps": s.seq_gaps, "alarm": ", ".join(dict.fromkeys(CAUSES[c] for c, _ in s.alarms.values())),
                 "details": [d for _, d in s.alarms.values()], "false_metrics": sorted(s.false_metrics),
                 "scores": list(s.scores),

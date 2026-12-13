@@ -218,7 +218,7 @@ class SensorReq(BaseModel):
 
 
 class DisturbReq(BaseModel):
-    kind: str = Field(pattern=r"^(door|fan|humid|sensor1000|sensor35)$")
+    kind: str = Field(pattern=r"^(door|fan|humid|sensor1000|sensor35|sensor_bias)$")
 
 
 class PublishReq(BaseModel):

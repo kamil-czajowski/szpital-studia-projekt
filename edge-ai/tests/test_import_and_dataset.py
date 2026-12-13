@@ -30,7 +30,7 @@ class PipelineDataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
             generate_splits(out, seed=7, length=60)
-            for filename in ("train_normal.csv", "validation_normal.csv"):
+            for filename in ("train_normal.csv", "train_setpoints.csv", "validation_normal.csv"):
                 with (out / filename).open(newline="", encoding="utf-8") as f:
                     rows = list(csv.DictReader(f))
                 self.assertTrue(rows)

@@ -6,11 +6,15 @@ One Source = one gateway in one room, e.g. or1/gw-hvk-01.
 from collections import deque
 from dataclasses import dataclass, field
 
+from guard.correlation import Correlation
 from guard.crosscheck import NAMES, UNITS, check
 from guard.detector import Detector
 
 NO_DATA_SECONDS = 10.0
 NORMAL_SAMPLES_TO_CLEAR = 3
+# A jump raises the alarm at once. Without a jump (slow drift, a value wobbling at the threshold)
+# the same finding has to repeat in this many samples in a row.
+SAMPLES_TO_CONFIRM = 3
 # Broad engineering limits: a value outside them means a broken sensor, not a process fault.
 PLAUSIBLE = {"dp_pa": (-100, 100), "t_c": (-10, 60), "rh_pct": (0, 100), "flow_m3h": (0, 10000)}
 
@@ -28,6 +32,7 @@ class Source:
     previous: list[float] | None = None
     last_sample_at: float | None = None
     values: list[float] | None = None
+    expected: dict[str, float] = field(default_factory=dict)  # what the other sensors imply
     distance: int | None = None
     samples: int = 0
     anomalies: int = 0
@@ -35,15 +40,19 @@ class Source:
     gap_seq: int | None = None
     alarms: dict = field(default_factory=dict)  # current alarm: key -> (cause, detail), first one first
     false_metrics: set = field(default_factory=set)  # measurements not trusted during the current alarm
+    explained: set = field(default_factory=set)      # measurements the current alarm already accounts for
+    doubtful: set = field(default_factory=set)       # measurements the network does not rely on now
     normal_in_row: int = 0
-    scores: deque = field(default_factory=lambda: deque(maxlen=150))
+    slow: tuple = (None, 0)  # (finding without a jump, how many samples in a row)
+    scores: deque = field(default_factory=lambda: deque(maxlen=150))  # (K-means, correlation), alarm > 1
 
 
 class Monitor:
     """on_event(event) gets dicts with "type": "score", "alarm", "clear" or "gap"."""
 
-    def __init__(self, detector: Detector, on_event):
+    def __init__(self, detector: Detector, correlation: Correlation, on_event):
         self.detector = detector
+        self.correlation = correlation
         self.on_event = on_event
         self.sources: dict[str, Source] = {}
 
@@ -93,24 +102,35 @@ class Monitor:
         src.previous = src.values = values
         src.last_sample_at = now
         src.samples += 1
-        anomaly = src.distance > self.detector.threshold
-        score = round(src.distance / self.detector.threshold, 3)
-        src.scores.append(score)
-        self.on_event({"type": "score", "source": src.name, "ts": ts, "seq": seq, "score": score, "anomaly": anomaly})
+        src.expected = self.correlation.predict(sample)
+        mismatch = self.correlation.mismatch(sample, src.expected)
+        state, relation = src.distance / self.detector.threshold, max(mismatch.values())
+        anomaly = state > 1 or relation > 1
+        src.scores.append((round(state, 3), round(relation, 3)))
+        self.on_event({"type": "score", "source": src.name, "ts": ts, "seq": seq, "score": round(max(state, relation), 3),
+                       "kmeans": round(state, 3), "correlation": round(relation, 3), "anomaly": anomaly})
         if anomaly:
             src.anomalies += 1
             self._explain(src, previous, sample)
         else:
+            src.slow = (None, 0)
             src.normal_in_row += 1
             if src.alarms and src.normal_in_row >= NORMAL_SAMPLES_TO_CLEAR:
                 self.on_event({"type": "clear", "source": src.name, "cause": next(iter(src.alarms.values()))[0],
                                "detail": f"{NORMAL_SAMPLES_TO_CLEAR} normalne próbki z rzędu"})
-                src.alarms, src.false_metrics = {}, set()
+                src.alarms, src.false_metrics, src.explained, src.doubtful = {}, set(), set(), set()
 
     def _explain(self, src: Source, previous: dict | None, sample: dict) -> None:
-        """The model found an anomaly: is it the room or a false measurement?"""
+        """The models found an anomaly: is it the room or a false measurement?"""
         src.normal_in_row = 0
-        found = check(self.detector.normal, previous, sample)
+        found = check(self.correlation, previous, sample, src.false_metrics, src.doubtful, src.explained)
+        if not found.sudden:
+            what = (found.fault, *found.false_metrics)
+            src.slow = (what, src.slow[1] + 1 if src.slow[0] == what else 1)
+            if src.slow[1] < SAMPLES_TO_CONFIRM:
+                return
+        src.explained |= found.explains
+        src.doubtful |= found.doubtful
         detail = f"{found.text} [{', '.join(f'{m}={v:g}' for m, v in sample.items())}]"
         if found.false_metrics:
             src.false_metrics.update(found.false_metrics)

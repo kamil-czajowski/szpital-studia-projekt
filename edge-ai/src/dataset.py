@@ -1,52 +1,35 @@
 """Generate labelled time-series samples from the Smart-Med HVAC simulator model.
 
 This is reproducible synthetic data, not a claim that the values were measured
-in a real hospital. Dynamics mirror the Ornstein-Uhlenbeck process and operating
-setpoints in Broker mqtt i symulator telemetrii/simulator/app/sensor.py.
+in a real hospital. Every sample comes from the lab simulator itself (lab_room.py).
 """
 from __future__ import annotations
 
 import csv
+import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 
-RAW_FEATURES = ["dp_pa", "t_c", "rh_pct", "flow_m3h"]
+from .lab_room import DT_SECONDS, METRICS as RAW_FEATURES, LabRoom, normal_run
+
 DELTA_FEATURES = ["d_dp_pa", "d_t_c", "d_rh_pct", "d_flow_m3h"]
 FEATURES = RAW_FEATURES + DELTA_FEATURES
-DT_SECONDS = 2.0  # simulator publishes every 2 seconds
 BASE_TIME = datetime(2026, 12, 1, tzinfo=timezone.utc)
+DP, T, RH, FLOW = range(4)
+
+# Real faults of the room, then false measurements. In the last two every single value
+# still looks normal; only the relation between the sensors is broken.
+SCENARIOS = ["door_open", "fan_failure", "humidifier_failure",
+             "spoofed_pressure", "false_temperature", "biased_temperature", "hidden_airflow_drop"]
+EPISODES_PER_SCENARIO = 10
 
 
-def _normal_episode(rng: np.random.Generator, length: int) -> np.ndarray:
-    # (setpoint, theta, process sigma, sensor noise), matching sensor.py's O-U model.
-    params = [
-        (15.0, 0.05, 0.35, 0.15),
-        (20.0, 0.03, 0.02, 0.02),
-        (50.0, 0.05, 0.25, 0.10),
-        (2400.0, 0.08, 10.0, 5.0),
-    ]
-    result = np.zeros((length, 4), dtype=np.float64)
-    state = np.array([p[0] for p in params], dtype=np.float64)
-    for i in range(length):
-        for j, (setpoint, theta, sigma, noise) in enumerate(params):
-            decay = np.exp(-theta * DT_SECONDS)
-            spread = sigma * np.sqrt((1.0 - decay ** 2) / (2.0 * theta))
-            state[j] = setpoint + (state[j] - setpoint) * decay + spread * rng.normal()
-            result[i, j] = state[j] + noise * rng.normal()
-    return result
-
-
-def _features(values: np.ndarray) -> np.ndarray:
-    # Match the decimal precision returned by the existing simulator: dp=0.1 Pa,
-    # temperature=0.01 C, humidity=0.1%, airflow=1 m3/h.
-    values = values.copy()
-    for column, decimals in enumerate((1, 2, 1, 0)):
-        values[:, column] = np.round(values[:, column], decimals)
+def features(values) -> np.ndarray:
     # Feature engineering is causal: each delta uses only the previous sample in
-    # this episode. The first delta is zero, not a value from a different session.
+    # the same episode, so there is no leakage across episode boundaries.
+    values = np.asarray(values, dtype=np.float64)
     deltas = np.vstack([np.zeros((1, 4)), np.diff(values, axis=0)])
     return np.hstack([values, deltas])
 
@@ -57,53 +40,40 @@ def long_normal_features(seed: int, length: int) -> np.ndarray:
     Rare false alarms are only visible in long runs: the threshold is calibrated on
     one such run and the false alarm rate is measured on another (different seeds).
     """
-    return _features(_normal_episode(np.random.default_rng(seed), length))
+    return features(normal_run(seed, length))
 
 
-def _make_episode(
-    rng: np.random.Generator,
-    episode_id: str,
-    scenario: str,
-    length: int,
-    start_offset: int = 0,
-) -> list[dict]:
-    values = _normal_episode(rng, length)
-    labels = np.zeros(length, dtype=np.int8)
-    onset = -1
-
-    if scenario != "normal":
-        onset = 30
+def _fault_episode(scenario: str, length: int, onset: int) -> list[list[float]]:
+    """Normal operation, then a fault that lasts until the end of the episode."""
+    room = LabRoom()
+    params = room.params
+    values = [room.read() for _ in range(onset)]
+    lost_airflow, heat, moisture = random.uniform(900, 1200), random.uniform(2.5, 3.5), random.uniform(14, 18)
+    for i in range(onset, length):
         if scenario == "door_open":
-            # Doors opened: room differential pressure almost disappears for ~10 s,
-            # then the ventilation control loop restores the setpoint.
-            values[onset:onset + 5, 0] = rng.normal(1.5, 0.25, 5)
-            labels[onset:onset + 5] = 1
-            for i in range(onset + 5, min(length, onset + 30)):
-                previous = values[i - 1, 0]
-                values[i, 0] = 15.0 + (previous - 15.0) * np.exp(-0.25 * DT_SECONDS) + rng.normal(0, 0.25)
-                labels[i] = 1 if values[i, 0] < 12.0 else 0
+            room.device.door_open_until = float("inf")
         elif scenario == "fan_failure":
-            # Fan failure: airflow and room pressure fall, temperature rises.
-            target = np.array([3.0, 23.0, 50.0, 1350.0])
-            for i in range(onset, length):
-                values[i] = target + rng.normal(0, [0.25, 0.04, 0.15, 8.0])
-                labels[i] = 1
+            params["flow_m3h"].value, params["t_c"].value = 2400.0 - lost_airflow, 20.0 + heat
         elif scenario == "humidifier_failure":
-            # Humidifier malfunction: persistent humidity step.
-            for i in range(onset, length):
-                values[i, 2] = 66.0 + rng.normal(0, 0.2)
-                labels[i] = 1
-        elif scenario == "spoofed_pressure":
-            # One injected false reading, inspired by the documented +15 -> +2 Pa
-            # test sequence. A single sample is deliberately treated as anomalous.
-            values[onset, 0] = 2.0
-            labels[onset] = 1
-        else:
-            raise ValueError(f"Unknown scenario: {scenario}")
+            params["rh_pct"].value = 50.0 + moisture
+        elif scenario == "hidden_airflow_drop":
+            params["flow_m3h"].value = 2400.0 * 0.92
+        sample = room.read()
+        if scenario == "spoofed_pressure":       # stage 4: +2 Pa published instead of the real value
+            sample[DP] = 2.0
+        elif scenario == "false_temperature":
+            sample[T] = 35.0
+        elif scenario == "biased_temperature":   # sensor reads 1.2°C too much
+            sample[T] = round(sample[T] + 1.2, 2)
+        elif scenario == "hidden_airflow_drop":  # airflow is 8% down, attacker replays old pressure readings
+            sample[DP] = values[i - onset][DP]
+        values.append(sample)
+    return values
 
-    features = _features(values)
+
+def _rows(values, episode_id: str, scenario: str, onset: int, start_offset: int) -> list[dict]:
     rows: list[dict] = []
-    for i in range(length):
+    for i, sample in enumerate(features(values)):
         ts = BASE_TIME + timedelta(seconds=(start_offset + i) * DT_SECONDS)
         row = {
             "timestamp": ts.isoformat().replace("+00:00", "Z"),
@@ -111,57 +81,61 @@ def _make_episode(
             "scenario": scenario,
             "sample_index": i,
             "anomaly_start_index": onset,
-            "label": int(labels[i]),
+            "label": int(0 <= onset <= i),
         }
-        row.update({name: float(features[i, j]) for j, name in enumerate(FEATURES)})
+        row.update({name: round(float(v), 2) for name, v in zip(FEATURES, sample)})
         rows.append(row)
     return rows
 
 
 def generate_splits(output_dir: Path, seed: int = 20261212, length: int = 150) -> dict[str, int]:
-    rng = np.random.default_rng(seed)
-    train: list[dict] = []
-    validation: list[dict] = []
-    test: list[dict] = []
+    random.seed(seed)
+    splits: dict[str, list[dict]] = {"train": [], "setpoints": [], "validation": [], "test": []}
     cursor = 0
 
-    for i in range(24):
-        train += _make_episode(rng, f"train-normal-{i:02d}", "normal", length, cursor)
-        cursor += length
-    for i in range(6):
-        validation += _make_episode(rng, f"validation-normal-{i:02d}", "normal", length, cursor)
-        cursor += length
-    for i in range(6):
-        test += _make_episode(rng, f"test-normal-{i:02d}", "normal", length, cursor)
-        cursor += length
+    def add(split: str, values, episode_id: str, scenario: str = "normal", onset: int = -1) -> None:
+        nonlocal cursor
+        splits[split] += _rows(values, episode_id, scenario, onset, cursor)
+        cursor += len(values)
 
-    attack_scenarios = ["door_open", "fan_failure", "humidifier_failure", "spoofed_pressure"]
-    for scenario in attack_scenarios:
-        for i in range(5):
-            test += _make_episode(rng, f"test-{scenario}-{i:02d}", scenario, length, cursor)
-            cursor += length
+    def normal(**setpoints) -> list[list[float]]:
+        room = LabRoom(**setpoints)
+        return [room.read() for _ in range(length)]
+
+    for i in range(24):
+        add("train", normal(), f"train-normal-{i:02d}")
+    # Commissioning run: healthy room at different set points. It shows the network how the
+    # sensors move together in a wide range; there are no faults or attacks in it.
+    for i in range(48):
+        add("setpoints", normal(temperature=random.uniform(17, 26), airflow=random.uniform(1200, 2700)),
+            f"train-setpoints-{i:02d}")
+    for i in range(6):
+        add("validation", normal(), f"validation-normal-{i:02d}")
+    for i in range(6):
+        add("test", normal(), f"test-normal-{i:02d}")
+    onset = fault_length = max(10, length // 5)
+    for scenario in SCENARIOS:
+        for i in range(EPISODES_PER_SCENARIO):
+            add("test", _fault_episode(scenario, onset + fault_length, onset), f"test-{scenario}-{i:02d}",
+                scenario, onset)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    _write_csv(output_dir / "train_normal.csv", train)
-    _write_csv(output_dir / "validation_normal.csv", validation)
-    _write_csv(output_dir / "test_labeled.csv", test)
+    _write_csv(output_dir / "train_normal.csv", splits["train"])
+    _write_csv(output_dir / "train_setpoints.csv", splits["setpoints"])
+    _write_csv(output_dir / "validation_normal.csv", splits["validation"])
+    _write_csv(output_dir / "test_labeled.csv", splits["test"])
 
     # Flat sensor export: suitable as a neutral CSV interchange file for an
     # Edge Impulse data-import workflow; no Edge Impulse account is contacted here.
-    impulse_rows = []
-    for row in train + validation + test:
-        impulse_rows.append({
-            "timestamp": row["timestamp"],
-            "dp_pa": row["dp_pa"],
-            "t_c": row["t_c"],
-            "rh_pct": row["rh_pct"],
-            "flow_m3h": row["flow_m3h"],
-            "label": "anomaly" if row["label"] else "normal",
-            "scenario": row["scenario"],
-            "episode_id": row["episode_id"],
-        })
-    _write_csv(output_dir / "edge_impulse_import.csv", impulse_rows)
-    return {"train_normal": len(train), "validation_normal": len(validation), "test": len(test)}
+    _write_csv(output_dir / "edge_impulse_import.csv", [{
+        "timestamp": row["timestamp"],
+        **{m: row[m] for m in RAW_FEATURES},
+        "label": "anomaly" if row["label"] else "normal",
+        "scenario": row["scenario"],
+        "episode_id": row["episode_id"],
+    } for split in splits.values() for row in split])
+    return {"train_normal": len(splits["train"]), "train_setpoints": len(splits["setpoints"]),
+            "validation_normal": len(splits["validation"]), "test": len(splits["test"])}
 
 
 def _write_csv(path: Path, rows: list[dict]) -> None:
@@ -169,6 +143,6 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

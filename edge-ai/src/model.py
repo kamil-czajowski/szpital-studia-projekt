@@ -1,4 +1,9 @@
-"""Train an unsupervised K-means anomaly detector and export an INT8 model."""
+"""Train both unsupervised models, evaluate them and export the INT8 versions.
+
+K-means (here)              : is this a typical state of the room?
+Correlation network         : do the four sensors agree with each other? (correlation.py)
+A sample is an anomaly when either of them says so.
+"""
 from __future__ import annotations
 
 import csv
@@ -9,15 +14,17 @@ from typing import Any
 import numpy as np
 from sklearn.cluster import KMeans
 
-from .dataset import FEATURES, RAW_FEATURES, DT_SECONDS, long_normal_features
+from .correlation import CorrelationNetwork
+from .dataset import DT_SECONDS, FEATURES, RAW_FEATURES, SCENARIOS, long_normal_features
 
 # INT8 range relative to the largest normal value. With 1.0, every stronger deviation
 # is clipped to 127 and a real fault can score below the alarm threshold.
 QUANT_HEADROOM = 2.0
 # A sample arrives every 2 s (43 200 per day), so a 99th percentile threshold would mean
-# hundreds of false alarms a day. 99.99 needs a long run: 50 000 samples = 28 hours.
-THRESHOLD_QUANTILE = 0.9999
-CALIBRATION_SAMPLES = 50_000
+# hundreds of false alarms a day. 99.995 for each model (two samples a day) needs a long run:
+# 200 000 samples = 4.6 days.
+THRESHOLD_QUANTILE = 0.99995
+CALIBRATION_SAMPLES = 200_000
 CALIBRATION_SEED = 20261213
 # Independent normal run used only to count false alarms.
 FALSE_ALARM_DAYS = 5
@@ -60,56 +67,93 @@ def _alarm_episodes(predictions: np.ndarray) -> int:
     return episodes
 
 
+def _quality(predictions: np.ndarray, y_true: np.ndarray) -> dict[str, float]:
+    tp = int(np.sum((y_true == 1) & predictions))
+    tn = int(np.sum((y_true == 0) & ~predictions))
+    fp = int(np.sum((y_true == 0) & predictions))
+    fn = int(np.sum((y_true == 1) & ~predictions))
+    recall, precision = tp / max(tp + fn, 1), tp / max(tp + fp, 1)
+    return {
+        "confusion_matrix": {"TP": tp, "TN": tn, "FP": fp, "FN": fn},
+        "accuracy": (tp + tn) / max(len(y_true), 1),
+        "detection_rate_sample_level": recall,
+        "false_positive_rate": fp / max(fp + tn, 1),
+        "precision": precision,
+        "f1_score": 2 * precision * recall / max(precision + recall, 1e-12),
+    }
+
+
 def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> dict[str, Any]:
     train_rows = _read_csv(data_dir / "train_normal.csv")
+    setpoint_rows = _read_csv(data_dir / "train_setpoints.csv")
     val_rows = _read_csv(data_dir / "validation_normal.csv")
     test_rows = _read_csv(data_dir / "test_labeled.csv")
-    if not train_rows or not val_rows or not test_rows:
+    if not train_rows or not setpoint_rows or not val_rows or not test_rows:
         raise RuntimeError("Dataset files are empty. Run dataset generation first.")
-    if any(int(r["label"]) != 0 for r in train_rows + val_rows):
+    if any(int(r["label"]) != 0 for r in train_rows + setpoint_rows + val_rows):
         raise RuntimeError("Training and validation sets must contain normal samples only.")
 
-    x_train = _matrix(train_rows)
-    x_val = _matrix(val_rows)
-    x_test = _matrix(test_rows)
-    mean = x_train.mean(axis=0)
-    std = x_train.std(axis=0)
+    raw = len(RAW_FEATURES)
+    x_train, x_val, x_test = _matrix(train_rows), _matrix(val_rows), _matrix(test_rows)
+    calibration = long_normal_features(CALIBRATION_SEED, CALIBRATION_SAMPLES)
+    samples_per_day = int(24 * 3600 / DT_SECONDS)
+    long_run = long_normal_features(FALSE_ALARM_SEED, FALSE_ALARM_DAYS * samples_per_day)
+
+    # Model 1: K-means on the usual set point (values and changes).
+    mean, std = x_train.mean(axis=0), x_train.std(axis=0)
     std[std < 1e-9] = 1.0
     z_train = (x_train - mean) / std
-    z_val = (x_val - mean) / std
-    z_test = (x_test - mean) / std
-
     kmeans = KMeans(n_clusters=3, random_state=42, n_init=10, max_iter=300)
     kmeans.fit(z_train)  # strictly normal-only training
     # Symmetric per-tensor int8 quantization calibrated from the normal training set.
     q_scale = max(QUANT_HEADROOM * float(np.max(np.abs(z_train))) / 127.0, 1e-6)
     centers_q = _quantize(kmeans.cluster_centers_, q_scale)
-    val_q = _quantize(z_val, q_scale)
-    test_q = _quantize(z_test, q_scale)
-    val_scores = _scores(val_q, centers_q)
-    test_scores = _scores(test_q, centers_q)
 
-    def score_long_run(seed: int, length: int) -> np.ndarray:
-        return _scores(_quantize((long_normal_features(seed, length) - mean) / std, q_scale), centers_q)
+    def distance(x: np.ndarray) -> np.ndarray:
+        return _scores(_quantize((x - mean) / std, q_scale), centers_q)
 
-    calibration_scores = score_long_run(CALIBRATION_SEED, CALIBRATION_SAMPLES)
-    threshold = int(np.ceil(np.quantile(calibration_scores, THRESHOLD_QUANTILE)))
-    validation_fpr = float(np.mean(val_scores > threshold))
-    samples_per_day = int(24 * 3600 / DT_SECONDS)
-    long_run_scores = score_long_run(FALSE_ALARM_SEED, FALSE_ALARM_DAYS * samples_per_day)
-    false_alarms_per_day = _alarm_episodes(long_run_scores > threshold) / FALSE_ALARM_DAYS
-    predictions = (test_scores > threshold).astype(np.int8)
+    def distance_float(x: np.ndarray) -> np.ndarray:
+        return (kmeans.transform((x - mean) / std) ** 2).min(axis=1)
+
+    threshold = int(np.ceil(np.quantile(distance(calibration), THRESHOLD_QUANTILE)))
+    threshold_float = float(np.quantile(distance_float(calibration), THRESHOLD_QUANTILE))
+
+    # Model 2: correlation network on the usual set point and the commissioning run.
+    network = CorrelationNetwork(np.vstack([x_train, _matrix(setpoint_rows)])[:, :raw])
+    network.calibrate(calibration[:, :raw], THRESHOLD_QUANTILE)
+
+    def detectors(x: np.ndarray) -> dict[str, np.ndarray]:
+        state, relation = distance(x) > threshold, network.scores(x[:, :raw]) > 1
+        return {"kmeans": state, "correlation": relation, "both": state | relation}
+
     y_true = np.asarray([int(r["label"]) for r in test_rows], dtype=np.int8)
+    scenarios = np.asarray([r["scenario"] for r in test_rows])
+    test_scores, test_relation = distance(x_test), network.scores(x_test[:, :raw])
+    test_detected, quiet = detectors(x_test), detectors(long_run)
+    predictions = test_detected["both"]
+    comparison = {name: {
+        "detection_rate": float(np.mean(found[y_true == 1])),
+        "false_positive_rate": float(np.mean(found[y_true == 0])),
+        "false_alarms_per_day": _alarm_episodes(quiet[name]) / FALSE_ALARM_DAYS,
+        "per_scenario": {s: float(np.mean(found[(y_true == 1) & (scenarios == s)])) for s in SCENARIOS},
+    } for name, found in test_detected.items()}
 
-    tp = int(np.sum((y_true == 1) & (predictions == 1)))
-    tn = int(np.sum((y_true == 0) & (predictions == 0)))
-    fp = int(np.sum((y_true == 0) & (predictions == 1)))
-    fn = int(np.sum((y_true == 1) & (predictions == 0)))
-    accuracy = (tp + tn) / max(tp + tn + fp + fn, 1)
-    detection_rate = tp / max(tp + fn, 1)
-    false_positive_rate = fp / max(fp + tn, 1)
-    precision = tp / max(tp + fp, 1)
-    f1 = 2 * precision * detection_rate / max(precision + detection_rate, 1e-12)
+    sizes = network.size_bytes()
+    # The same thresholds quantile in both versions, so only the number format differs.
+    float_scores = network.scores(x_test[:, :raw], quantized=False)
+    float_limit = np.quantile(network.scores(calibration[:, :raw], quantized=False), THRESHOLD_QUANTILE)
+    quantization = {
+        "kmeans": {
+            "float32_bytes": 4 * kmeans.cluster_centers_.size, "int8_bytes": int(centers_q.size),
+            "float32": _quality(distance_float(x_test) > threshold_float, y_true),
+            "int8": _quality(test_detected["kmeans"], y_true),
+        },
+        "correlation": {
+            "float32_bytes": sizes["float32"], "int8_bytes": sizes["int8"],
+            "float32": _quality(float_scores > float_limit, y_true),
+            "int8": _quality(test_detected["correlation"], y_true),
+        },
+    }
 
     # Episode-level detection and latency: from the configured anomaly onset to
     # the first positive prediction, sampled at the simulator's 2-second rate.
@@ -124,19 +168,14 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
         if scenario == "normal":
             continue
         onset = int(first["anomaly_start_index"])
-        relevant = [i for i in indices if int(test_rows[i]["sample_index"]) >= onset and predictions[i] == 1]
-        delay = None
-        detected = bool(relevant)
-        if detected:
-            detected_index = int(test_rows[relevant[0]]["sample_index"])
-            delay = max(0, detected_index - onset) * DT_SECONDS
-        item = {"episode_id": episode_id, "scenario": scenario, "detected": detected, "latency_seconds": delay}
+        hits = [int(test_rows[i]["sample_index"]) for i in indices
+                if int(test_rows[i]["sample_index"]) >= onset and predictions[i]]
+        delay = (hits[0] - onset) * DT_SECONDS if hits else None
+        item = {"episode_id": episode_id, "scenario": scenario, "detected": bool(hits), "latency_seconds": delay}
         episode_stats.append(item)
         by_scenario.setdefault(scenario, []).append(item)
-
-    detected_episodes = sum(1 for x in episode_stats if x["detected"])
-    episode_detection_rate = detected_episodes / max(len(episode_stats), 1)
-    observed_latencies = [x["latency_seconds"] for x in episode_stats if x["latency_seconds"] is not None]
+    episode_detection_rate = sum(x["detected"] for x in episode_stats) / max(len(episode_stats), 1)
+    observed_latencies = [x["latency_seconds"] for x in episode_stats if x["detected"]]
     mean_latency = float(np.mean(observed_latencies)) if observed_latencies else None
 
     model_dir.mkdir(parents=True, exist_ok=True)
@@ -162,55 +201,56 @@ def train_and_evaluate(data_dir: Path, model_dir: Path, reports_dir: Path) -> di
     }
     (model_dir / "model_int8.json").write_text(json.dumps(model, indent=2), encoding="utf-8")
     _write_header(model, model_dir / "model_int8.h")
+    network.export(model_dir / "correlation_int8.json", calibration[:, :raw], calibration[:, raw:], THRESHOLD_QUANTILE)
 
-    prediction_path = reports_dir / "test_predictions.csv"
-    with prediction_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["timestamp", "episode_id", "scenario", "sample_index", "label", "prediction", "int32_distance"])
-        writer.writeheader()
-        for i, row in enumerate(test_rows):
-            writer.writerow({"timestamp": row["timestamp"], "episode_id": row["episode_id"], "scenario": row["scenario"],
-                             "sample_index": row["sample_index"], "label": y_true[i], "prediction": predictions[i],
-                             "int32_distance": test_scores[i]})
+    with (reports_dir / "test_predictions.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["timestamp", "episode_id", "scenario", "sample_index", "label", "prediction",
+                         "int32_distance", "correlation_score"])
+        for row, predicted, score, relation in zip(test_rows, predictions, test_scores, test_relation):
+            writer.writerow([row["timestamp"], row["episode_id"], row["scenario"], row["sample_index"], row["label"],
+                             int(predicted), score, f"{relation:.6f}"])
 
     per_scenario = {}
     for scenario, items in by_scenario.items():
-        lats = [x["latency_seconds"] for x in items if x["latency_seconds"] is not None]
+        lats = [x["latency_seconds"] for x in items if x["detected"]]
         per_scenario[scenario] = {
             "episodes": len(items),
-            "detected_episodes": sum(x["detected"] for x in items),
-            "episode_detection_rate": sum(x["detected"] for x in items) / len(items),
+            "detected_episodes": len(lats),
+            "episode_detection_rate": len(lats) / len(items),
             "mean_detection_latency_seconds": float(np.mean(lats)) if lats else None,
         }
 
+    normal_values = calibration[:, :raw]
     metrics = {
         "dataset_note": "Metrics are from reproducible simulator-generated data; they are not real-hospital or physical-ESP32 measurements.",
         "train_samples_normal_only": len(train_rows),
+        "train_samples_other_setpoints": len(setpoint_rows),
         "validation_samples_normal_only": len(val_rows),
         "test_samples": len(test_rows),
         "test_anomaly_samples": int(np.sum(y_true)),
         "test_normal_samples": int(len(y_true) - np.sum(y_true)),
-        "confusion_matrix": {"TP": tp, "TN": tn, "FP": fp, "FN": fn},
-        "accuracy": accuracy,
-        "detection_rate_sample_level": detection_rate,
-        "false_positive_rate": false_positive_rate,
-        "precision": precision,
-        "f1_score": f1,
+        **_quality(predictions, y_true),
         "episode_detection_rate": episode_detection_rate,
         "mean_detection_latency_seconds_detected_episodes_only": mean_latency,
         "sampling_interval_seconds": DT_SECONDS,
         "threshold_int32": threshold,
         "threshold_quantile": THRESHOLD_QUANTILE,
         "threshold_calibration_samples": CALIBRATION_SAMPLES,
-        "validation_false_positive_rate": validation_fpr,
-        "false_alarms_per_day_normal_operation": false_alarms_per_day,
+        "validation_false_positive_rate": float(np.mean(detectors(x_val)["both"])),
+        "false_alarms_per_day_normal_operation": comparison["both"]["false_alarms_per_day"],
         "false_alarm_test_days": FALSE_ALARM_DAYS,
-        "quantization": "INT8 (centroids/input) + INT32 (squared distance)",
+        "comparison": comparison,
+        "quantization": quantization,
+        "sensor_correlation": np.corrcoef(normal_values.T).round(3).tolist(),
+        "network_influence": network.influence(normal_values).round(3).tolist(),
+        "network_error_limits": dict(zip(RAW_FEATURES, network.limits.round(3).tolist())),
         "per_scenario": per_scenario,
         "episodes": episode_stats,
     }
     (reports_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     _write_metrics_markdown(metrics, reports_dir / "metrics.md")
-    _plot_scores(test_rows, test_scores, threshold, reports_dir / "anomaly_scores.png")
+    _plot_scores(scenarios, y_true, test_scores / threshold, test_relation, reports_dir / "anomaly_scores.png")
     return metrics
 
 
@@ -240,63 +280,103 @@ def _write_header(model: dict, path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+SCENARIO_NAMES = {
+    "door_open": "Otwarte drzwi",
+    "fan_failure": "Awaria wentylatora",
+    "humidifier_failure": "Awaria nawilżacza",
+    "spoofed_pressure": "Fałszywe Δp = 2 Pa (atak z etapu 4)",
+    "false_temperature": "Czujnik temperatury pokazuje 35°C",
+    "biased_temperature": "Czujnik temperatury zawyża o 1,2°C",
+    "hidden_airflow_drop": "Nawiew spada o 8%, napastnik podaje stare Δp",
+}
+
+
 def _write_metrics_markdown(m: dict, path: Path) -> None:
-    cm = m["confusion_matrix"]
-    def pct(x: float) -> str:
-        return f"{100*x:.2f}%"
+    cm, compared = m["confusion_matrix"], m["comparison"]
+
+    def pct(x: float, digits: int = 1) -> str:
+        return f"{100 * x:.{digits}f}%"
+
     lines = [
-        "# Wyniki ewaluacji modelu Edge AI", "",
-        "> Wyniki uzyskano na zbiorze wygenerowanym przez symulator Smart-Med. Nie są to pomiary z fizycznego ESP32 ani z rzeczywistego szpitala.", "",
+        "# Wyniki ewaluacji modeli Edge AI", "",
+        "> Wyniki uzyskano na danych z symulatora Smart-Med. Nie są to pomiary z fizycznego ESP32 ani z rzeczywistego szpitala.", "",
         "## Podział danych", "",
-        f"- Trening (wyłącznie normalna praca): **{m['train_samples_normal_only']}** próbek.",
-        f"- Walidacja (wyłącznie normalna praca): **{m['validation_samples_normal_only']}** próbek.",
-        f"- Kalibracja progu (osobny, ciągły przebieg normalnej pracy): **{m['threshold_calibration_samples']}** próbek.",
+        f"- Trening, zwykłe nastawy (tylko normalna praca): **{m['train_samples_normal_only']}** próbek.",
+        f"- Trening sieci korelacji, różne nastawy temperatury i nawiewu (tylko normalna praca): **{m['train_samples_other_setpoints']}** próbek.",
+        f"- Walidacja (tylko normalna praca): **{m['validation_samples_normal_only']}** próbek.",
+        f"- Kalibracja progów (osobny, ciągły przebieg normalnej pracy): **{m['threshold_calibration_samples']}** próbek.",
         f"- Test: **{m['test_samples']}** próbek, w tym {m['test_normal_samples']} normalnych i {m['test_anomaly_samples']} anomalnych.", "",
-        "## Metryki", "",
+        "## Co daje sieć korelacji", "",
+        "Odsetek wykrytych próbek anomalii (Detection Rate):", "",
+        "| Zdarzenie | Sam K-means | Sama sieć korelacji | Razem |", "|---|---:|---:|---:|",
+    ]
+    for s in SCENARIOS:
+        lines.append(f"| {SCENARIO_NAMES[s]} | " + " | ".join(
+            pct(compared[k]["per_scenario"][s]) for k in ("kmeans", "correlation", "both")) + " |")
+    for name, key, digits in (("**Wszystkie anomalie**", "detection_rate", 1), ("False Positive Rate", "false_positive_rate", 2)):
+        lines.append(f"| {name} | " + " | ".join(
+            pct(compared[k][key], digits) for k in ("kmeans", "correlation", "both")) + " |")
+    lines.append("| Fałszywe alarmy na dobę | " + " | ".join(
+        f"{compared[k]['false_alarms_per_day']:.1f}" for k in ("kmeans", "correlation", "both")) + " |")
+    lines += [
+        "", "Przy awarii wentylatora sieć milczy i tak ma być: czujniki zmieniły się razem, więc mówią prawdę.", "",
+        "## Metryki obu modeli razem", "",
         "| Metryka | Wynik |", "|---|---:|",
-        f"| Accuracy | {pct(m['accuracy'])} |",
-        f"| Detection Rate (sample-level) | {pct(m['detection_rate_sample_level'])} |",
-        f"| False Positive Rate | {pct(m['false_positive_rate'])} |",
-        f"| False Positive Rate na zbiorze walidacyjnym | {pct(m['validation_false_positive_rate'])} |",
+        f"| Accuracy | {pct(m['accuracy'], 2)} |",
+        f"| Detection Rate (sample-level) | {pct(m['detection_rate_sample_level'], 2)} |",
+        f"| False Positive Rate | {pct(m['false_positive_rate'], 2)} |",
+        f"| False Positive Rate na zbiorze walidacyjnym | {pct(m['validation_false_positive_rate'], 2)} |",
         f"| Fałszywe alarmy przy normalnej pracy | {m['false_alarms_per_day_normal_operation']:.1f} na dobę |",
-        f"| Precision | {pct(m['precision'])} |",
-        f"| F1-score | {pct(m['f1_score'])} |",
-        f"| Detection Rate (episode-level) | {pct(m['episode_detection_rate'])} |",
-        f"| Średnia latencja wykrycia (wykryte epizody) | {m['mean_detection_latency_seconds_detected_episodes_only']} s |", "",
-        "### Macierz pomyłek", "",
-        f"- TP: {cm['TP']}; TN: {cm['TN']}; FP: {cm['FP']}; FN: {cm['FN']}.", "",
-        "### Wyniki według scenariusza", "",
-        "| Scenariusz | Epizody wykryte | Detection Rate | Średnia latencja |", "|---|---:|---:|---:|",
+        f"| Precision | {pct(m['precision'], 2)} |",
+        f"| F1-score | {pct(m['f1_score'], 2)} |",
+        f"| Detection Rate (episode-level) | {pct(m['episode_detection_rate'], 2)} |",
+        f"| Średnia latencja wykrycia (wykryte epizody) | {m['mean_detection_latency_seconds_detected_episodes_only']:.2f} s |", "",
+        f"Macierz pomyłek: TP = {cm['TP']}, TN = {cm['TN']}, FP = {cm['FP']}, FN = {cm['FN']}.", "",
+        "| Zdarzenie | Epizody wykryte | Średnia latencja |", "|---|---:|---:|",
     ]
     for name, row in m["per_scenario"].items():
-        latency = "—" if row["mean_detection_latency_seconds"] is None else f"{row['mean_detection_latency_seconds']:.2f} s"
-        lines.append(f"| {name} | {row['detected_episodes']}/{row['episodes']} | {pct(row['episode_detection_rate'])} | {latency} |")
-    lines += ["", "## Interpretacja", "", 
-        "- Detection Rate określa odsetek oznaczonych próbek anomalii, które model zaklasyfikował jako anomalię.",
-        "- False Positive Rate określa odsetek normalnych próbek błędnie oznaczonych jako anomalia.",
-        f"- Fałszywe alarmy na dobę policzono na {m['false_alarm_test_days']} symulowanych dobach normalnej pracy; alarm kończy się po 3 normalnych próbkach z rzędu, tak jak w kontenerze ai-guard.",
-        "- Latencja jest liczona od pierwszej próbki scenariusza anomalii do pierwszego alarmu; próbki są generowane co 2 sekundy.",
-        "- Wartości są wynikiem deterministycznego eksperymentu symulacyjnego. Przed zastosowaniem w obiekcie trzeba zebrać dane z urządzeń, sprawdzić progi i przeprowadzić testy na docelowym ESP32.", ""]
+        latency = "—" if row["mean_detection_latency_seconds"] is None else f"{row['mean_detection_latency_seconds']:.1f} s"
+        lines.append(f"| {SCENARIO_NAMES[name]} | {row['detected_episodes']}/{row['episodes']} | {latency} |")
+    lines += ["", "## Czego nauczyła się sieć", "",
+              "O ile zmienia się przewidywanie czujnika w wierszu, gdy czujnik w kolumnie zmieni się o swój typowy rozrzut:", "",
+              "| Przewiduje | z Δp | z temperatury | z wilgotności | z nawiewu |", "|---|---:|---:|---:|---:|"]
+    for i, name in enumerate(("Δp", "Temperatura", "Wilgotność", "Nawiew")):
+        lines.append(f"| {name} | " + " | ".join(
+            "–" if i == j else f"{v:+.2f}" for j, v in enumerate(m["network_influence"][i])) + " |")
+    lines += ["", "## Kwantyzacja: float32 i INT8", "",
+              "| Model | Format | Wagi | Detection Rate | False Positive Rate |", "|---|---|---:|---:|---:|"]
+    for key, name in (("kmeans", "K-means"), ("correlation", "Sieć korelacji")):
+        for kind in ("float32", "int8"):
+            q = m["quantization"][key]
+            lines.append(f"| {name} | {kind.upper() if kind == 'int8' else kind} | {q[kind + '_bytes']} B | "
+                         f"{pct(q[kind]['detection_rate_sample_level'], 2)} | {pct(q[kind]['false_positive_rate'], 2)} |")
+    lines += ["", "W wagach INT8 sieci liczone są też przesunięcia (bias) w INT32.", "",
+              "## Interpretacja", "",
+              "- Detection Rate to odsetek próbek anomalii, które model uznał za anomalię; False Positive Rate to odsetek normalnych próbek uznanych za anomalię.",
+              f"- Fałszywe alarmy na dobę policzono na {m['false_alarm_test_days']} symulowanych dobach normalnej pracy; alarm kończy się po 3 normalnych próbkach z rzędu, tak jak w kontenerze ai-guard.",
+              "- Latencja jest liczona od pierwszej próbki anomalii do pierwszego wykrycia; próbki są co 2 sekundy.",
+              "- To deterministyczny eksperyment na symulatorze. Przed zastosowaniem w obiekcie trzeba zebrać dane z prawdziwych urządzeń i nauczyć modele od nowa.", ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def _plot_scores(rows: list[dict[str, str]], scores: np.ndarray, threshold: int, path: Path) -> None:
+def _plot_scores(scenarios: np.ndarray, labels: np.ndarray, state: np.ndarray, relation: np.ndarray, path: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    names = ["normal", "door_open", "fan_failure", "humidifier_failure", "spoofed_pressure"]
-    # Fault scenarios show only samples labelled as anomalous; the normal part of those
-    # episodes would otherwise dominate the box and hide the detected fault.
-    groups = [[float(scores[i]) for i, row in enumerate(rows)
-               if row["scenario"] == name and (name == "normal" or row["label"] == "1")] for name in names]
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.boxplot(groups, tick_labels=names)
-    ax.axhline(threshold, linestyle="--", label=f"Próg alarmu = {threshold}")
-    ax.set_ylabel("Odległość od najbliższego centroidu (INT32)")
-    ax.set_title("Wynik detekcji K-means według scenariusza")
-    ax.tick_params(axis="x", rotation=15)
-    ax.legend()
+    names = ["normal"] + SCENARIOS
+    ticks = ["normalna\npraca", "otwarte\ndrzwi", "wentylator", "nawilżacz", "fałszywe\nΔp 2 Pa", "fałszywe\n35°C",
+             "czujnik\n+1,2°C", "ukryty spadek\nnawiewu"]
+    fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    for ax, scores, title in ((axes[0], state, "K-means: czy stan sali jest typowy?"),
+                              (axes[1], relation, "Sieć korelacji: czy czujniki do siebie pasują?")):
+        # Fault scenarios show only samples labelled as anomalous.
+        ax.boxplot([scores[(scenarios == n) & (labels == (n != "normal"))] for n in names], tick_labels=ticks, sym=".")
+        ax.axhline(1, linestyle="--", color="tab:red", label="próg alarmu")
+        ax.set_yscale("log")
+        ax.set_ylabel("wynik / próg")
+        ax.set_title(title)
+        ax.legend(loc="lower right")
     fig.tight_layout()
-    fig.savefig(path, dpi=160)
+    fig.savefig(path, dpi=130)
     plt.close(fig)
