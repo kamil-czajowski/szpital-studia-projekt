@@ -68,14 +68,44 @@ class Source:
         return [key.removeprefix("false_") for key in self.alarms if key.startswith("false_")]
 
 
-class Monitor:
-    """on_event(event) gets dicts with "type": "score", "alarm", "clear" or "gap"."""
+class Reporter:
+    """Turns alarms on and off. on_event(event) gets dicts with "type": "score", "alarm", "clear" or "gap".
 
+    src needs: name, alarms (key of ALERTS -> detail) and quiet (key -> good samples since it was last raised).
+    """
+
+    def __init__(self, on_event):
+        self.on_event = on_event
+
+    def _raise(self, src, key: str, detail: str) -> None:
+        src.quiet[key] = 0
+        if key not in src.alarms:  # report each event once per alarm
+            src.alarms[key] = detail
+            self._report("alarm", src, key, detail)
+
+    def _clear(self, src, key: str, reason: str) -> None:
+        del src.alarms[key]
+        self._report("clear", src, key, reason)
+
+    def _report(self, kind: str, src, key: str, detail: str) -> None:
+        status, todo = summary(src.alarms)  # everything that is going on at this source after this event
+        self.on_event({"type": kind, "source": src.name, "cause": ALERTS[key].cause, "event": key,
+                       "title": ALERTS[key].title, "detail": detail, "advice": ALERTS[key].advice,
+                       "status": status, "todo": todo})
+
+    def _score(self, src, ts, seq: int, score: float, **parts: float) -> None:
+        """parts: results of the single models, for the charts."""
+        status, todo = summary(src.alarms)
+        self.on_event({"type": "score", "source": src.name, "ts": ts, "seq": seq, "score": round(score, 3),
+                       "anomaly": score > 1, "models": parts, "status": status, "todo": todo})
+
+
+class Monitor(Reporter):
     def __init__(self, detector: Detector, correlation: Correlation, events: EventNetwork, on_event):
+        super().__init__(on_event)
         self.detector = detector
         self.correlation = correlation
         self.events = events
-        self.on_event = on_event
         self.sources: dict[str, Source] = {}
 
     def message(self, name: str, metric: str, payload: dict, now: float) -> None:
@@ -145,10 +175,7 @@ class Monitor:
             src.quiet[key] += 1
             if src.quiet[key] > NORMAL_SAMPLES_TO_CLEAR:
                 self._clear(src, key, f"{NORMAL_SAMPLES_TO_CLEAR} poprawne próbki z rzędu")
-        status, todo = summary(src.alarms)
-        self.on_event({"type": "score", "source": src.name, "ts": ts, "seq": seq, "score": round(max(state, relation), 3),
-                       "kmeans": round(state, 3), "correlation": round(relation, 3),
-                       "anomaly": state > 1 or relation > 1, "status": status, "todo": todo})
+        self._score(src, ts, seq, max(state, relation), kmeans=round(state, 3), correlation=round(relation, 3))
 
     def _name(self, src: Source, sample: dict, errors: dict, previous: list[float] | None) -> None:
         """The models found an anomaly. What is it?"""
@@ -196,19 +223,3 @@ class Monitor:
         if probability is not None:
             text += f"; pewność {100 * probability:.0f}%"
         return f"{text} [{', '.join(f'{m}={v:g}' for m, v in sample.items())}]"
-
-    def _raise(self, src: Source, key: str, detail: str) -> None:
-        src.quiet[key] = 0
-        if key not in src.alarms:  # report each event once per alarm
-            src.alarms[key] = detail
-            self._report("alarm", src, key, detail)
-
-    def _clear(self, src: Source, key: str, reason: str) -> None:
-        del src.alarms[key]
-        self._report("clear", src, key, reason)
-
-    def _report(self, kind: str, src: Source, key: str, detail: str) -> None:
-        status, todo = summary(src.alarms)  # everything that is going on in this room after this event
-        self.on_event({"type": kind, "source": src.name, "cause": ALERTS[key].cause, "event": key,
-                       "title": ALERTS[key].title, "detail": detail, "advice": ALERTS[key].advice,
-                       "status": status, "todo": todo})

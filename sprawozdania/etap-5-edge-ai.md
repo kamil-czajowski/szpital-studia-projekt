@@ -4,6 +4,8 @@
 
 Celem etapu jest przygotowanie lokalnej detekcji anomalii w telemetrii sali operacyjnej HVK. Model działa w naszym laboratorium Docker jako Strażnik AI (`ai-guard-01`, MON-01), obok brokera EMQX i symulatora z etapu 3, bez połączenia z chmurą. Model pełni funkcję nadzorczą: analizuje pomiary, zgłasza alarm i nie wydaje poleceń sterujących wentylacją. Rozwiązanie uzupełnia segmentację, mTLS i ACL, ale ich nie zastępuje.
 
+Strażnik wykrywa też anomalię złożoną ze scenariusza: **otwarcie drzwi serwerowni OT i jednoczesny spadek ciśnienia tlenu** (sekcja 5).
+
 Zakres demonstratora obejmuje cztery kanały używane przez istniejący symulator: różnicę ciśnień sala–korytarz (`dp_pa`), temperaturę (`t_c`), wilgotność względną (`rh_pct`) i przepływ nawiewu (`flow_m3h`). Przyjęto tryb `operation` z wartościami zadanymi odpowiednio 15 Pa, 20°C, 50% i 2400 m³/h oraz częstotliwość próbkowania 1 próbka / 2 sekundy.
 
 ## 2. Przygotowanie i oczyszczenie danych
@@ -38,7 +40,7 @@ K-means i sieć korelacji uczą się tylko na normalnej pracy. Ataki i awarie wi
 
 Pliki CSV są w `edge-ai/data/generated/`. `edge_impulse_import.csv` to plik wymiany gotowy do importu do Edge Impulse; samego importu nie wykonano.
 
-## 4. Trzy modele
+## 4. Trzy modele sali
 
 Dwa pierwsze decydują, **czy** jest anomalia: wystarczy, że zgłosi ją jeden z nich. Trzeci mówi, **co** się stało.
 
@@ -61,7 +63,53 @@ Gdy sieć zdarzeń nie jest pewna, Strażnik pisze „NIEZNANE ZDARZENIE”, zam
 
 Próg dwóch pierwszych modeli to percentyl 99,995 na przebiegu kalibracyjnym. Tak wysoki, bo próbka przychodzi co 2 sekundy, czyli 43 200 razy na dobę: percentyl 99 dawałby setki fałszywych alarmów dziennie.
 
-## 5. Kwantyzacja i uruchomienie w laboratorium
+## 5. Drzwi serwerowni i ciśnienie tlenu
+
+Wejście do serwerowni to codzienność, a niewielki spadek ciśnienia tlenu też (kilka respiratorów naraz bierze go więcej). Podejrzane jest dopiero jedno zaraz po drugim: ktoś w serwerowni może właśnie podmieniać dane albo odwracać uwagę od instalacji tlenu.
+
+Dane wysyłają dwa osobne urządzenia z własnymi certyfikatami: czujnik ciśnienia `esp-gaz-p-03` (GAZ-05) i kontrola dostępu `kd-srv-01` (KD-02, KD-03).
+
+**Model: K-means (6 centroidów, INT8).** Dostaje ciśnienie i informację, czy drzwi były otwarte w ostatnich 2 minutach. Uczył się tylko na normalnej pracy: spokój, wizyty w serwerowni i okresy większego poboru, nigdy oba naraz. Reguły „drzwi i spadek = alarm” nikt nie wpisał.
+
+| Ciśnienie | Drzwi zamknięte | Drzwi otwarte |
+|---:|---:|---:|
+| 400 kPa | 0,00 | 0,00 |
+| 390 kPa | 0,02 | **3,00** |
+| 378 kPa | 0,02 | **6,10** |
+| 350 kPa | **24,34** | **30,42** |
+
+To wynik modelu; powyżej 1 jest alarm. Żeby nazwać zdarzenie, Strażnik pyta model drugi raz, jakby drzwi były zamknięte. Jeśli wtedy wynik jest w normie, niezwykłe było samo połączenie („MOŻLIWY ATAK”). Jeśli nie, złe jest samo ciśnienie („AWARIA”).
+
+Po 1000 prób na zdarzenie (`edge-ai/evaluate_oxygen.py`, pełna tabela: [`oxygen.md`](../edge-ai/reports/oxygen.md)). Zwykły próg to alarm ±20% (320–480 kPa), jak w panelu alarmowym gazów:
+
+| Zdarzenie | Strażnik zareagował dobrze | Zwykły próg zareagował | Średni czas |
+|---|---:|---:|---:|
+| Samo otwarcie drzwi | 100% (milczy) | – | – |
+| Sam większy pobór tlenu | 99,7% (milczy) | – | – |
+| **Drzwi, a potem taki sam spadek ciśnienia** | **99,7%** (możliwy atak) | **0%** | 8 s |
+| Spadek ciśnienia, a w jego trakcie drzwi | 99,6% (możliwy atak) | 0% | 2 s |
+| Nieszczelność przy zamkniętych drzwiach | 100% (awaria) | 75,4% | 15 s |
+| Nieszczelność i otwarte drzwi | 100% (oba alarmy) | 78,7% | 14 s |
+
+W 100 symulowanych dobach zwykłego życia szpitala (założyliśmy 2 wejścia i 6 okresów większego poboru na dobę) były 3 zbędne alarmy, w tym 2 przypadkowe zbiegi obu zdarzeń.
+
+**Test na żywo (27.12.2026, Docker, mTLS)**, przyciski z sekcji 3 panelu symulatora:
+
+| Zdarzenie | Monit Strażnika (panel i Grafana) | Po jakim czasie |
+|---|---|---:|
+| Większy pobór tlenu: 400 → 377 kPa | Praca normalna | – |
+| Nieszczelność instalacji | AWARIA: nietypowe ciśnienie tlenu (GAZ-05), jeszcze przy 366 kPa | 10 s |
+| Ktoś wchodzi do serwerowni | Praca normalna | – |
+| **Drzwi serwerowni, a po 10 s ten sam spadek co przy poborze** | MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu, przy 389 kPa | 12 s od otwarcia drzwi |
+| Brama sali podaje fałszywe ciśnienie tlenu | wiadomość odrzuca broker (ACL), do Strażnika nie dociera | – |
+| Stara wiadomość wysłana certyfikatem `kd-srv-01` albo `esp-gaz-p-03` | MOŻLIWY ATAK: powtórzony albo stary numer `seq` | od razu |
+| Zatrzymanie symulatora | BRAK DANYCH o ciśnieniu tlenu | 10 s |
+
+![Grafana: ten sam spadek ciśnienia bez alarmu (11:39) i z alarmem przy otwartych drzwiach (11:41)](../edge-ai/reports/grafana-tlen.jpg)
+
+Na wykresie widać sedno: spadek o 11:39 nie dał alarmu, a taki sam o 11:41, przy otwartych drzwiach (pomarańczowe tło), już tak. Oba są daleko od zwykłego progu 320 kPa. Zapis testu: [`test-na-zywo-tlen.log`](../edge-ai/reports/test-na-zywo-tlen.log).
+
+## 6. Kwantyzacja i uruchomienie w laboratorium
 
 Wszystkie modele działają w INT8: wejścia, centroidy, wagi i wyjścia neuronów mają po 1 bajcie, a sumy są liczone w INT32.
 
@@ -70,6 +118,7 @@ Wszystkie modele działają w INT8: wejścia, centroidy, wagi i wyjścia neuron�
 | K-means | 96 B | 24 B | Detection Rate 74,5% → 74,4% |
 | Sieć korelacji | 656 B | 272 B | Detection Rate 44,8% → 43,9% |
 | Sieć zdarzeń | 35 884 B | 9484 B | poprawny komplet nazw 93,8% → 93,6% |
+| Drzwi i tlen (K-means) | 48 B | 12 B | Detection Rate 99,91% → 99,85% |
 
 Sieć korelacji ma niski Detection Rate, bo w teście dużo jest awarii, przy których czujniki mówią prawdę. Ma wtedy milczeć, a awarię zgłasza K-means.
 
@@ -78,17 +127,17 @@ Modele działają w kontenerze `ai-guard` uruchamianym razem z resztą laborator
 | Element | Rozwiązanie |
 |---|---|
 | Tożsamość | certyfikat klienta `ai-guard-01` (mTLS, port 8883), bez hasła |
-| Wejście | `smartmed/hvk/+/+/tele/#`; cztery parametry z tym samym `seq` tworzą jedną próbkę |
+| Wejście | `smartmed/hvk/+/+/tele/#` (cztery parametry z tym samym `seq` tworzą jedną próbkę), `smartmed/gaz/+/+/tele/#`, `smartmed/kd/+/+/evt/#` |
 | Wyjście | `smartmed/mon/serwerownia-ot/ai-guard-01/`: `ai/anomaly_score`, `evt/alarm`, `state` |
 | Uprawnienia | ACL wg [docs/02 § 6](../docs/02-przeplywy-danych-dfd.md); brak prawa do poleceń `cmd` |
 | Lokalny alarm | panel <http://localhost:8001> i log kontenera; działają także bez brokera |
-| Grafana | te same komunikaty na górze dashboardu (sekcja 6) |
+| Grafana | te same komunikaty na górze dashboardu (sekcja 7) |
 
 `anomaly_score` to wyższy z dwóch wyników podzielonych przez próg, więc wartość powyżej 1 oznacza anomalię. Nagła, wyraźna zmiana włącza alarm od razu. Powolną Strażnik musi rozpoznać w 5 próbkach z rzędu (10 s), bo na początku wszystkie powolne awarie wyglądają podobnie. Alarm o ataku kończy się po 3 normalnych próbkach, a o awarii po 30 (1 min), bo sala wraca do normy powoli.
 
 W `edge-ai/firmware/` jest też K-means dla ESP32 (C++ i szkic Arduino). To dodatek: arytmetykę sprawdza test na komputerze, szkicu nie uruchomiono na płytce, a obu sieci w nim nie ma.
 
-## 6. Wyniki ewaluacji
+## 7. Wyniki ewaluacji
 
 Wyniki pochodzą z powtarzalnego zbioru testowego z symulatora; nie są pomiarami z rzeczywistego szpitala ani testem na fizycznym ESP32.
 
@@ -176,7 +225,7 @@ Na górze dashboardu jest to samo, co w panelu Strażnika: co się dzieje w sali
 
 ![Grafana: monit o awarii wentylatora, wcześniejsze ataki zaznaczone na fioletowo](../edge-ai/reports/grafana-monit.jpg)
 
-## 7. Kontrola integralności i ograniczenia
+## 8. Kontrola integralności i ograniczenia
 
 Sam model ML nie jest wiarygodnym mechanizmem uwierzytelniania danych. Kto poda wartości pasujące do siebie nawzajem, oszuka modele. Dlatego Strażnik osobno sprawdza numery `seq`: powtórzony lub cofnięty numer od razu wywołuje alarm, a taka wiadomość nie trafia do modelu. O tym, kto w ogóle może publikować w gałęzi bramy, decydują certyfikat mTLS i ACL. Zapisane logi z etapu 4 analizuje moduł `integrity_guard.py`.
 
@@ -210,15 +259,16 @@ Ograniczenia:
 - **Otwarte drzwi sali.** Przy prawdziwych otwartych drzwiach też spada tylko Δp, tak jak przy ataku „Δp ≈ 0 Pa”. Strażnik pisze wtedy „ATAK” i prosi, żeby najpierw sprawdzić drzwi. Pewność dałby dopiero czujnik ich otwarcia.
 - **Awaria ukryta atakiem.** Gdy napastnik zasłania awarię spokojną wartością, pierwsza nazwa alarmu bywa błędna, ale awaria i tak zostaje zgłoszona.
 - **Tryby sali.** W trybie dyżurnym i septycznym alarm „TRYB” trwa cały czas. Awarii w tych trybach Strażnik nie był uczony.
-- **Drzwi serwerowni i tlen.** Korelacji otwarcia drzwi ze spadkiem ciśnienia tlenu jeszcze nie ma (issue #21).
+- **Drzwi serwerowni i tlen.** Planowy serwis, w trakcie którego akurat wzrośnie pobór tlenu, też da alarm. Z samych danych nie da się odróżnić przypadku od ataku, więc ktoś musi to sprawdzić.
+- **Cisza z kontroli dostępu.** Drzwi wysyłają wiadomość tylko przy zmianie, więc Strażnik nie zauważy, że `kd-srv-01` przestał działać, a po własnym restarcie pozna stan drzwi dopiero przy najbliższej zmianie. Docelowo kontaktron ma być też podłączony do Strażnika przewodem (F-12 w docs/02).
 
-## 8. Znaczenie pracy offline
+## 9. Znaczenie pracy offline
 
 Strażnik nie korzysta z Internetu: model jest wbudowany w obraz kontenera, a inferencja odbywa się lokalnie. Gdy zniknie broker, po 10 sekundach włącza się alarm „BRAK DANYCH”, a panel działa dalej. Po powrocie brokera Strażnik sam wznawia połączenie. Historia 50 ostatnich zdarzeń jest w pamięci i znika po restarcie; log kontenera zostaje do jego usunięcia.
 
 Zgodnie z zasadą safety-first model nie może wyłączać wentylatorów, zmieniać nastaw ani zastępować niezależnych i certyfikowanych alarmów instalacji gazów medycznych. Utrata sieci nie może zatrzymać lokalnych funkcji regulacyjnych i alarmowych.
 
-## 9. Odtworzenie eksperymentu
+## 10. Odtworzenie eksperymentu
 
 Strażnik w laboratorium (pliki `.env` i certyfikaty: [instrukcja labu](../Broker%20mqtt%20i%20symulator%20telemetrii/INSTRUKCJA.md)):
 
@@ -237,9 +287,10 @@ cd edge-ai
 python -m venv .venv
 # aktywacja środowiska zależnie od systemu
 pip install -r requirements.txt
-python run_pipeline.py           # dane, trening trzech modeli, metryki (ok. 3 min)
+python run_pipeline.py           # dane, trening czterech modeli, metryki (ok. 3 min)
 python evaluate_diagnosis.py     # czy przyczyna alarmu jest dobrze nazywana (ok. 5 min)
+python evaluate_oxygen.py        # drzwi serwerowni i tlen (poniżej minuty)
 python -m unittest discover -s tests -v
 ```
 
-Wyniki są powtarzalne: ziarna generatora są zapisane w `dataset.py` i `model.py`.
+Wyniki są powtarzalne: ziarna generatora są zapisane w `dataset.py`, `model.py` i `oxygen.py`.

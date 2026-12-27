@@ -1,6 +1,6 @@
 # Smart-Med – Edge AI / TinyML (Strażnik AI)
 
-Moduł wykrywa anomalie w telemetrii HVAC sali operacyjnej (HVK). Działa w naszym laboratorium jako kontener `ai-guard`: czyta pomiary z brokera EMQX przez mTLS, ocenia je trzema modelami INT8 i zgłasza alarm: który to atak albo która awaria i co zrobić. Te same komunikaty widać w Grafanie. Strażnik jest **nadzorczy**: ostrzega, ale nie steruje wentylacją ani nastawami procesu.
+Moduł wykrywa anomalie w telemetrii HVAC sali operacyjnej (HVK) i podejrzane połączenie zdarzeń: otwarcie drzwi serwerowni i spadek ciśnienia tlenu. Działa w naszym laboratorium jako kontener `ai-guard`: czyta pomiary z brokera EMQX przez mTLS, ocenia je czterema modelami INT8 i zgłasza alarm: który to atak albo która awaria i co zrobić. Te same komunikaty widać w Grafanie. Strażnik jest **nadzorczy**: ostrzega, ale nie steruje wentylacją ani nastawami procesu.
 
 ## Uruchomienie w laboratorium (Docker)
 
@@ -9,7 +9,7 @@ Strażnik startuje razem z brokerem i symulatorem z etapu 3. Przy pierwszym uruc
 ```bash
 cd "Broker mqtt i symulator telemetrii"
 docker compose down                  # tylko jeśli lab już działał: broker wczyta nowe ACL
-./scripts/generate-certs.sh          # dogeneruje certyfikat ai-guard-01, resztę zostawi
+./scripts/generate-certs.sh          # dogeneruje brakujące certyfikaty, resztę zostawi
 docker compose up -d --build
 ```
 
@@ -18,7 +18,8 @@ docker compose up -d --build
 3. W panelu symulatora kliknij dowolny **ATAK**, np. **Δp ≈ 0 Pa**. Strażnik przy najbliższym pomiarze napisze, który odczyt jest fałszywy i jaka wartość wynika z pozostałych czujników.
 4. Kliknij dowolną **AWARIĘ**. Wentylator i okno Strażnik rozpozna od razu, a filtr, chłodnicę i nagrzewnicę po 20–60 s, bo psują salę powoli.
 5. Otwórz Grafanę <http://localhost:3000>. Na górze jest to samo: co się dzieje w sali i co zrobić. Na wykresach czas ataku jest fioletowy, a awarii czerwony.
-6. Kliknij **Stop**. Po 10 sekundach pojawi się alarm „BRAK DANYCH z bramy”.
+6. Przejdź do sekcji **3. Tlen medyczny i serwerownia OT** i pokaż [cztery kroki poniżej](#drzwi-serwerowni-i-tlen).
+7. Kliknij **Stop**. Po 10 sekundach pojawi się alarm „BRAK DANYCH” z bramy i z czujnika tlenu.
 
 Alarmy są też w logu: `docker logs -f ai-guard`.
 
@@ -27,10 +28,12 @@ Alarmy są też w logu: `docker logs -f ai-guard`.
 | ATAK: fałszywy odczyt Δp, temperatury, wilgotności albo nawiewu (`attack`) | jeden czujnik pokazuje co innego, niż wynika z pozostałych |
 | AWARIA: wentylator, filtr HEPA, chłodnica, nagrzewnica, otwarte okno (`failure`) | kilka parametrów zmienia się razem, tak jak przy tej awarii |
 | TRYB: dyżur albo septyczny (`mode`) | ktoś zmienił tryb sali |
+| MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu (`attack`) | ciśnienie spadło, gdy drzwi były otwarte albo do 2 minut po ich zamknięciu |
+| AWARIA: nietypowe ciśnienie tlenu (`failure`) | spadek albo wzrost większy niż przy zwykłym poborze, niezależnie od drzwi |
 | NIEZNANE ZDARZENIE (`anomaly`, `mismatch`) | modele widzą anomalię, ale nie przypomina ona żadnego znanego zdarzenia |
 | BŁĘDNY ODCZYT (`bad_value`) | wartość spoza zakresu czujnika, `q` inne niż `good`, błędny JSON |
 | MOŻLIWY ATAK: powtórzony albo stary numer `seq` (`old_seq`) | ktoś mógł wstrzyknąć albo powtórzyć wiadomość |
-| BRAK DANYCH z bramy (`no_data`) | brak kompletnej próbki od ponad 10 s |
+| BRAK DANYCH z bramy albo o ciśnieniu tlenu (`no_data`) | brak kompletnej próbki od ponad 10 s |
 
 Kilka alarmów może trwać naraz, np. awaria wentylatora i fałszywe Δp, które ją ukrywa. Alarm o ataku kończy się po 3 normalnych próbkach (6 s), a o awarii po 30 (1 min), bo sala wraca do normy powoli. Luka w numerach `seq` to tylko ostrzeżenie w logu.
 
@@ -53,8 +56,9 @@ state              "online" / "offline" (LWT, retained)
 | Czy stan sali jest typowy? | K-means (`guard/detector.py`) | normalnej pracy |
 | Czy czujniki do siebie pasują? | sieć korelacji (`guard/correlation.py`) | normalnej pracy |
 | Który to atak albo awaria? | sieć zdarzeń (`guard/events.py`) | symulowanych atakach, awariach i zmianach trybu |
+| Czy drzwi serwerowni i ciśnienie tlenu to typowe połączenie? | drugi K-means (`guard/oxygen.py`) | normalnej pracy |
 
-O tym, **czy** jest anomalia, decydują tylko dwa pierwsze modele. Trzeci nadaje jej nazwę. Dzięki temu Strażnik zgłosi też zdarzenie, którego nie zna.
+O tym, **czy** w sali jest anomalia, decydują tylko dwa pierwsze modele. Trzeci nadaje jej nazwę. Dzięki temu Strażnik zgłosi też zdarzenie, którego nie zna.
 
 Sieć korelacji przewiduje każdy czujnik z trzech pozostałych. Zależności znalazła sama w danych:
 
@@ -67,18 +71,38 @@ Sieć zdarzeń patrzy na ostatnią minutę pomiarów i na błędy sieci korelacj
 
 Skuteczność sprawdza `python evaluate_diagnosis.py` (wynik: [`reports/diagnosis.md`](reports/diagnosis.md)), a metryki modeli są w [`reports/metrics.md`](reports/metrics.md).
 
+## Drzwi serwerowni i tlen
+
+Wejście do serwerowni to codzienność. Niewielki spadek ciśnienia tlenu też, bo kilka respiratorów naraz bierze go więcej. Podejrzane jest dopiero jedno zaraz po drugim. Pokaz w panelu symulatora, sekcja **3**:
+
+| Krok | Przycisk | Co mówi Strażnik |
+|---|---|---|
+| 1 | **Większy pobór tlenu** (400 → ok. 378 kPa) | Praca normalna |
+| 2 | **Nieszczelność instalacji tlenu** (400 → ok. 290 kPa) | AWARIA: nietypowe ciśnienie tlenu |
+| 3 | **Ktoś wchodzi do serwerowni** | Praca normalna |
+| 4 | **Drzwi serwerowni + spadek ciśnienia O₂** (ten sam spadek co w kroku 1) | MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu |
+
+Zwykły próg alarmowy (320 kPa) w kroku 4 w ogóle nie reaguje. Po krokach 1 i 2 kliknij **Przywróć normalną pracę** (sekcja 2) i poczekaj ok. pół minuty, aż ciśnienie wróci do 400 kPa. Nie zmieniaj kolejności: Strażnik pamięta otwarte drzwi przez 2 minuty, więc nieszczelność tuż po nich da oba alarmy naraz.
+
+Model dostaje dwie liczby: ciśnienie i informację, czy drzwi były otwarte w ostatnich 2 minutach. Uczył się tylko na spokojnej pracy, wizytach w serwerowni i okresach większego poboru, nigdy na obu zdarzeniach naraz. Nikt nie wpisał reguły „drzwi i spadek = alarm”. Żeby nazwać zdarzenie, Strażnik pyta model drugi raz, udając, że drzwi są zamknięte: jeśli wtedy wynik jest w normie, to niezwykłe było samo połączenie.
+
+![Panel Strażnika: możliwy atak, drzwi serwerowni i spadek ciśnienia tlenu](reports/panel-tlen.jpg)
+
+Skuteczność sprawdza `python evaluate_oxygen.py` (wynik: [`reports/oxygen.md`](reports/oxygen.md)).
+
 ## Co znajduje się w module
 
-- `guard/` – kontener Strażnika: `detector.py` (K-means), `correlation.py` (sieć korelacji), `events.py` (sieć zdarzeń), `monitor.py` (próbki i alarmy), `alerts.py` (teksty alarmów i porad), `main.py` (MQTT i panel), `index.html`.
+- `guard/` – kontener Strażnika: `detector.py` (K-means), `correlation.py` (sieć korelacji), `events.py` (sieć zdarzeń), `monitor.py` (próbki i alarmy), `oxygen.py` (drzwi serwerowni i tlen), `alerts.py` (teksty alarmów i porad), `main.py` (MQTT i panel), `index.html`.
 - `src/log_import.py` – import i czyszczenie logów MQTT z `test-HVK01/`.
 - `src/lab_room.py` – symulator sali z labu (`simulator/app/sensor.py`) z przyspieszonym zegarem; „naciska” te same przyciski, co w panelu.
 - `src/dataset.py` – powtarzalne dane normalne i scenariusze anomalii z tego symulatora.
 - `src/correlation.py` – trening sieci korelacji i kwantyzacja do INT8.
 - `src/events.py` – trening sieci zdarzeń i kwantyzacja do INT8.
+- `src/oxygen.py` – trening modelu drzwi i tlenu na symulatorze z labu (`simulator/app/oxygen.py`).
 - `src/model.py` – trening K-means, kalibracja progów i ewaluacja wszystkich modeli na osobnym teście.
 - `src/integrity_guard.py` – kontrola nadawcy i numeracji `seq` w zapisanych logach z etapu 4.
-- `models/` – K-means: `model_int8.json` (dla kontenera) i `model_int8.h` (dla ESP32); sieć korelacji: `correlation_int8.json`; sieć zdarzeń: `events_int8.json`.
-- `data/`, `reports/` – dane, metryki, predykcje, wykres i zapis testu na żywo.
+- `models/` – K-means: `model_int8.json` (dla kontenera) i `model_int8.h` (dla ESP32); sieć korelacji: `correlation_int8.json`; sieć zdarzeń: `events_int8.json`; drzwi i tlen: `oxygen_int8.json`.
+- `data/`, `reports/` – dane, metryki, predykcje, wykres, zrzuty i zapisy testów na żywo.
 - `tests/` – testy Pythona, `firmware/` – opcjonalna wersja dla ESP32.
 
 ## Trening modelu
@@ -95,10 +119,11 @@ python -m venv .venv
 pip install -r requirements.txt
 python run_pipeline.py          # ok. 3 minuty
 python evaluate_diagnosis.py    # ok. 5 minut
+python evaluate_oxygen.py       # poniżej minuty
 python -m unittest discover -s tests -v
 ```
 
-Skrypt importuje logi z etapu 4, generuje zbiory, trenuje trzy modele, wyznacza progi, zapisuje metryki i wykres oraz eksportuje modele. Po treningu przebuduj kontener: `docker compose up -d --build ai-guard`.
+Skrypt importuje logi z etapu 4, generuje zbiory, trenuje cztery modele, wyznacza progi, zapisuje metryki i wykres oraz eksportuje modele. Po treningu przebuduj kontener: `docker compose up -d --build ai-guard`.
 
 ## Dane i etykiety
 
@@ -122,6 +147,8 @@ W pamięci, bez zapisu do pliku, powstają jeszcze: przebieg 200 000 normalnych 
 **Sieć korelacji** to cztery sieci 3 → 8 (ReLU) → 1. Wejścia, wagi i wyjścia neuronów są w INT8, sumy i przesunięcia (bias) w INT32. Wynik to największy błąd przewidywania podzielony przez jego próg.
 
 **Sieć zdarzeń** ma 36 wejść, trzy warstwy ukryte (64, 64 i 32 neurony ReLU) i 11 wyjść: po jednym na fałszywy czujnik, awarię i tryb. Wagi INT8 zajmują ok. 9,5 kB.
+
+**Drzwi i tlen** to K-means z 6 centroidami i 2 cechami. Próg to percentyl 99,99 dla normalnej pracy.
 
 Progi dwóch pierwszych modeli to percentyl 99,995 dla normalnej pracy. Porównanie float32 i INT8 jest w [`reports/metrics.md`](reports/metrics.md).
 

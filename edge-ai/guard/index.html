@@ -44,9 +44,20 @@ function chart(pairs){
   <line x1="0" x2="${W}" y1="${y(1)}" y2="${y(1)}" stroke="var(--warn)" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>
   <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
 }
+const lamps=alarms=>alarms.map(a=>`<div class="lamp on ${esc(a.cause)}">${esc(a.title)}<p>${esc(a.detail.split(" [")[0])}</p><p><b>Co zrobić:</b> ${esc(a.advice)}</p></div>`).join("");
+function oxygenCard(o){
+  const d=o.door,ago=d.open_ago===null?"":`<small>${d.open?"Strażnik patrzy, czy nie spada ciśnienie":d.recent?`zamknięte ${d.open_ago} s temu, Strażnik jeszcze pamięta`:""}</small>`;
+  return o.sensors.map(s=>{
+    const alarms=s.alarms.concat(d.alarms),last=s.scores[s.scores.length-1];
+    return `<section class="card"><h2>Tlen i drzwi serwerowni · ${esc(s.name)}</h2>${alarms.length?lamps(alarms):`<div class="lamp">Praca normalna</div>`}
+  ${last?`<dl><div><dt>Ciśnienie tlenu</dt><dd>${num(s.pressure)} kPa<small>norma ${num(o.normal)} kPa</small></dd></div>
+  <div><dt>Drzwi serwerowni OT</dt><dd>${!d.known?"brak danych":d.open?"otwarte":"zamknięte"}${ago}</dd></div>
+  <div><dt>Połączenie zdarzeń (K‑means)</dt><dd class="${last[0]>1?"bad":""}">${num(last[0])}</dd></div></dl>${chart(s.scores)}
+  <p class="muted">Ostatnie ${s.scores.length} próbek; linia przerywana (1) to próg alarmu. Razem: ${s.samples} próbek, ${s.anomalies} nietypowych, luki w seq: ${s.seq_gaps}.</p>`:""}</section>`}).join("");
+}
 function source(s,metrics){
   const full=s.values!==null;
-  const lamp=s.alarms.length?s.alarms.map(a=>`<div class="lamp on ${esc(a.cause)}">${esc(a.title)}<p>${esc(a.detail.split(" [")[0])}</p><p><b>Co zrobić:</b> ${esc(a.advice)}</p></div>`).join("")
+  const lamp=s.alarms.length?lamps(s.alarms)
     :full?`<div class="lamp">Praca normalna</div>`:`<div class="lamp wait">Za mało danych: model potrzebuje wszystkich 4 parametrów</div>`;
   const last=s.scores[s.scores.length-1];
   return `<section class="card"><h2>${esc(s.name)}</h2>${lamp}`+(full?`<dl>${metrics.map((m,i)=>`<div><dt>${LABEL[m][0]}</dt><dd class="${s.false_metrics.includes(m)?"bad":""}">${num(s.values[i])} ${LABEL[m][1]}${s.false_metrics.includes(m)?`<small>z pozostałych czujników wychodzi ${num(Number(s.expected[m].toPrecision(3)))}</small>`:""}</dd></div>`).join("")}
@@ -59,7 +70,7 @@ async function refresh(){
   try{
     const d=await (await fetch("/api/state")).json();
     b.textContent=d.broker?"Broker: połączony (mTLS)":"Broker: brak połączenia";b.className=d.broker?"muted":"bad";
-    document.getElementById("sources").innerHTML=d.sources.map(s=>source(s,d.metrics)).join("")
+    document.getElementById("sources").innerHTML=(d.sources.map(s=>source(s,d.metrics)).join("")+(d.oxygen?oxygenCard(d.oxygen):""))
       ||`<section class="card"><div class="lamp wait">Czekam na pomiary. Połącz i uruchom symulator na <a href="http://localhost:8000">localhost:8000</a>.</div></section>`;
     document.getElementById("history").innerHTML=d.history.length?`<table><tr><th>Czas</th><th>Źródło</th><th>Stan</th><th>Zdarzenie</th></tr>${d.history.map(h=>
       `<tr><td>${new Date(h.ts).toLocaleTimeString("pl-PL")}</td><td>${esc(h.src)}</td><td class="${h.state==="ALARM"?"bad":""}">${h.state==="ALARM"?"ALARM":"koniec"}</td><td>${esc(h.title)}<br><span class="muted">${esc(h.detail)}</span></td></tr>`).join("")}</table>`

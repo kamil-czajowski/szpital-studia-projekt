@@ -308,7 +308,9 @@ function buildPresets() {
 
 // ------------------------------------------------------------------ ataki i awarie
 function buildScenarios() {
-  const groups = [["attackButtons", D.scenarios.attacks], ["failureButtons", D.scenarios.failures]];
+  const site = (group) => D.oxygen_scenarios.filter((x) => x.group === group);
+  const groups = [["attackButtons", D.scenarios.attacks], ["failureButtons", D.scenarios.failures],
+                  ["siteNormal", site("normal")], ["siteAttack", site("attack")], ["siteFailure", site("failure")]];
   for (const [boxId, list] of groups) {
     for (const sc of list) {
       const b = document.createElement("button");
@@ -328,7 +330,7 @@ function buildScenarios() {
 function showTip(el) {
   const tip = $("tip");
   tip.textContent = el.dataset.tip;
-  tip.className = "tip " + (el.closest(".attack") ? "attack" : "failure");
+  tip.className = "tip " + (el.closest(".attack") ? "attack" : el.closest(".normal") ? "normal" : "failure");
   tip.hidden = false;
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
@@ -339,10 +341,10 @@ function showTip(el) {
 
 function hideTip() { $("tip").hidden = true; }
 
-const ACTIVE = { attack: "ATAK", failure: "AWARIA", recovery: "powrót do normy" };
+const ACTIVE = { attack: "ATAK", failure: "AWARIA", recovery: "powrót do normy", normal: "trwa" };
 
-function renderActive(list) {
-  const box = $("activeEvents");
+function renderActive(list, boxId = "activeEvents") {
+  const box = $(boxId);
   box.replaceChildren(...(list || []).map((e) => {
     const s = document.createElement("span");
     s.className = "ev " + e.type;
@@ -350,6 +352,27 @@ function renderActive(list) {
     return s;
   }));
   if (!box.children.length) box.textContent = "Brak aktywnych zdarzeń";
+}
+
+// ------------------------------------------------------------------ tlen i drzwi serwerowni
+function renderSite(s) {
+  const pill = $("sitePill");
+  pill.textContent = s.connected ? "2 urządzenia, własne certyfikaty" : "niepołączone (tylko mTLS)";
+  const el = $("m-p_kpa"), mt = s.pressure, st = s.last?.s;
+  if (s.last) el.querySelector(".v").textContent = s.last.v.toFixed(mt.decimals);
+  const b = el.querySelector(".badge");
+  b.textContent = st || "—";
+  b.className = "badge" + (st ? (st === "OK" ? " ok" : " alarm") : "");
+  el.classList.toggle("alarm", !!st && st !== "OK");
+  el.querySelector(".meta").textContent = `nominalne ${mt.setpoint} · alarm < ${mt.alarm_low} / > ${mt.alarm_high} ${mt.unit}`;
+  el.querySelector("code").textContent = s.gas_topic;
+  drawSpark(el.querySelector("canvas"), s.history, mt);
+  const door = $("m-door");
+  door.querySelector(".v").textContent = !s.last ? "—" : s.door === "open" ? "otwarte" : "zamknięte";
+  door.classList.toggle("door-open", s.door === "open");
+  door.querySelector("code").textContent = s.door_topic;
+  renderActive(s.active, "siteEvents");
+  document.querySelectorAll("#siteCard .disturb").forEach((x) => { x.disabled = !s.connected; });
 }
 
 // ------------------------------------------------------------------ polling
@@ -361,6 +384,7 @@ async function poll() {
     renderConn(st.mqtt);
     renderSensor(st.sensor, st.mqtt);
     renderActive(st.sensor.active);
+    renderSite(st.site);
     renderEvents(st.events);
     drawChart(st.history, st.sensor);
   } catch (_) {

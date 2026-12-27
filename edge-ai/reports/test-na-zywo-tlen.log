@@ -1,0 +1,35 @@
+# Zapis z kontenera ai-guard (docker logs ai-guard), 27.12.2026, czas UTC, dane z symulatora, broker tylko z mTLS (1883 zamknięty)
+# 1. Restart symulatora przy otwartych drzwiach, drzwi + spadek ciśnienia, trzy próby podszycia odrzucone przez ACL (nie ma ich tutaj, są w logu brokera),
+#    wiadomości z seq=1 wysłane skradzionym certyfikatem kd-srv-01 i esp-gaz-p-03, zatrzymanie i wznowienie pomiarów.
+# 2. Od 10:37:50: pokaz z edge-ai/README.md: większy pobór (bez alarmu), nieszczelność, same drzwi (bez alarmu), drzwi + ten sam spadek.
+# 3. Na końcu kontrola, czy alarmy sali działają jak wcześniej: atak na Δp.
+2026-12-27T10:35:57.638Z Strażnik AI działa, panel: http://localhost:8001, próg modelu = 11382
+2026-12-27T10:35:57.681Z Połączono z brokerem (mTLS, CN=ai-guard-01), subskrypcje: smartmed/hvk/+/+/tele/#, smartmed/gaz/+/+/tele/#, smartmed/kd/+/+/evt/#
+2026-12-27T10:35:59.101Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: zamknięte
+2026-12-27T10:36:05.115Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: otwarte
+2026-12-27T10:36:15.656Z ALARM  or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): brak kompletnej próbki od ponad 10 s
+2026-12-27T10:36:15.657Z ALARM  zsw-bo/esp-gaz-p-03  BRAK DANYCH o ciśnieniu tlenu (GAZ-05): brak pomiaru od ponad 10 s
+2026-12-27T10:36:16.597Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: zamknięte
+2026-12-27T10:36:22.609Z OK     or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): 3 poprawne próbki z rzędu
+2026-12-27T10:36:24.609Z OK     zsw-bo/esp-gaz-p-03  BRAK DANYCH o ciśnieniu tlenu (GAZ-05): 5 poprawnych próbek z rzędu
+2026-12-27T10:36:26.618Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: otwarte
+2026-12-27T10:36:38.637Z ALARM  zsw-bo/esp-gaz-p-03  MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu: ciśnienie 388.4 kPa (norma 400 kPa), a drzwi serwerowni są otwarte; osobno żadne z tych zdarzeń nie byłoby alarmem
+2026-12-27T10:36:40.642Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: zamknięte
+2026-12-27T10:36:41.461Z ALARM  serwerownia-ot/kd-srv-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: drzwi: seq=1 po seq=1798367768
+2026-12-27T10:36:41.822Z ALARM  zsw-bo/esp-gaz-p-03  MOŻLIWY ATAK: powtórzony albo stary numer seq: p_kpa: seq=1 po seq=13
+2026-12-27T10:36:50.657Z OK     zsw-bo/esp-gaz-p-03  MOŻLIWY ATAK: powtórzony albo stary numer seq: 5 poprawnych próbek z rzędu
+2026-12-27T10:37:02.673Z OK     zsw-bo/esp-gaz-p-03  MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu: ciśnienie 396.3 kPa, w normie od 5 próbek
+2026-12-27T10:37:11.732Z OK     serwerownia-ot/kd-srv-01  MOŻLIWY ATAK: powtórzony albo stary numer seq: kolejne wiadomości są poprawne
+2026-12-27T10:37:12.737Z ALARM  or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): brak kompletnej próbki od ponad 10 s
+2026-12-27T10:37:12.737Z ALARM  zsw-bo/esp-gaz-p-03  BRAK DANYCH o ciśnieniu tlenu (GAZ-05): brak pomiaru od ponad 10 s
+2026-12-27T10:37:19.958Z OK     or1/gw-hvk-01  BRAK DANYCH z bramy (HVK-08): 3 poprawne próbki z rzędu
+2026-12-27T10:37:21.962Z OK     zsw-bo/esp-gaz-p-03  BRAK DANYCH o ciśnieniu tlenu (GAZ-05): 5 poprawnych próbek z rzędu
+2026-12-27T10:40:02.471Z ALARM  zsw-bo/esp-gaz-p-03  AWARIA: nietypowe ciśnienie tlenu (GAZ-05): ciśnienie 366.1 kPa (norma 400 kPa)
+2026-12-27T10:40:14.504Z OK     zsw-bo/esp-gaz-p-03  AWARIA: nietypowe ciśnienie tlenu (GAZ-05): ciśnienie 385.3 kPa, w normie od 5 próbek
+2026-12-27T10:40:40.588Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: otwarte
+2026-12-27T10:41:08.675Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: zamknięte
+2026-12-27T10:41:16.689Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: otwarte
+2026-12-27T10:41:28.703Z ALARM  zsw-bo/esp-gaz-p-03  MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu: ciśnienie 388.7 kPa (norma 400 kPa), a drzwi serwerowni są otwarte; osobno żadne z tych zdarzeń nie byłoby alarmem
+2026-12-27T10:41:44.740Z DRZWI  serwerownia-ot/kd-srv-01  D-OT-01: zamknięte
+2026-12-27T10:42:06.792Z ALARM  or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): Δp 1.9 Pa, a z pozostałych czujników wychodzi 15.5 Pa; pewność 99% [dp_pa=1.9, t_c=20.21, rh_pct=49.9, flow_m3h=2436]
+2026-12-27T10:42:22.851Z OK     or1/gw-hvk-01  ATAK: fałszywy odczyt Δp (HVK-01): pomiary w normie od 3 próbek

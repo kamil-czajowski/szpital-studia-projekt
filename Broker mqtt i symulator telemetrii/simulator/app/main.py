@@ -1,6 +1,10 @@
 """Symulator bramy GW-HVK sali operacyjnej (4 parametry) z panelem WWW (FastAPI).
 
 Tematy wg docs/02 § 5:  smartmed/hvk/<sala>/<id>/{tele/<metryka>, state, evt/alarm, cmd/#, ack/<polecenie>}
+
+Obok bramy działają dwa osobne urządzenia (app/oxygen.py): czujnik ciśnienia tlenu esp-gaz-p-03
+i serwer kontroli dostępu kd-srv-01. Każde łączy się własnym certyfikatem, bo ACL nie pozwala
+bramie pisać w cudzej gałęzi.
 """
 import json
 import os
@@ -16,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.mqtt_manager import EventLog, MqttManager, available_client_certs
+from app.oxygen import DOOR_BASE, DOOR_ID, EVENTS, GAS_BASE, GAS_ID, OxygenSite
+from app.oxygen import scenarios as oxygen_scenarios
 from app.sensor import ATTACKS, FAILURES, MODES, RoomDevice, scenarios
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -54,10 +60,13 @@ DEFAULTS = {
     "qos": int(env("PUBLISH_QOS", "1")),
     "modes": {k: v["label"] for k, v in MODES.items()},
     "scenarios": scenarios(),
+    "oxygen_scenarios": oxygen_scenarios(),
 }
 
 log = EventLog()
 device = RoomDevice(DEVICE_ID, ROOM)
+site = OxygenSite()
+site_history: list[dict] = []
 history: list[dict] = []
 history_lock = threading.Lock()
 
@@ -67,7 +76,8 @@ def now_ts() -> str:
 
 
 class Publisher:
-    """Wątek cyklicznie wysyłający pomiary: w każdym cyklu 4 publikacje (po jednej na metrykę)."""
+    """Wątek cyklicznie wysyłający pomiary: w każdym cyklu 4 publikacje bramy (po jednej na metrykę)
+    i ciśnienie tlenu; stan drzwi serwerowni tylko przy zmianie."""
 
     def __init__(self):
         self.running = False
@@ -80,8 +90,9 @@ class Publisher:
 
     def publish_once(self) -> dict:
         now = time.monotonic()
-        reading = device.read(now - self._last)
-        self._last = now
+        dt, self._last = now - self._last, now
+        self._publish_site(dt)
+        reading = device.read(dt)
         for note in device.pop_notes():
             log.add("info", note)
         with history_lock:
@@ -97,6 +108,18 @@ class Publisher:
                 break
             self._alarm_event(key, x)
         return result
+
+    def _publish_site(self, dt: float) -> None:
+        """Tlen i drzwi: osobne urządzenia, więc ich błąd nie zatrzymuje pomiarów sali."""
+        if not site_connected():
+            return
+        with site_lock:
+            reading = site.read(dt)
+            site_history.append({"v": reading["pressure"]["v"], "s": reading["status"]})
+            del site_history[:-120]
+        site_mqtt[GAS_ID].publish(f"{GAS_BASE}/tele/p_kpa", reading["pressure"], qos=self.qos, kind="telemetry")
+        if reading["door"]:
+            site_mqtt[DOOR_ID].publish(f"{DOOR_BASE}/evt/door", reading["door"], qos=1, kind="event")
 
     def _alarm_event(self, key: str, x: dict) -> None:
         """Zdarzenie evt/alarm przy wejściu metryki w alarm i powrocie do normy."""
@@ -190,7 +213,42 @@ def handle_command(topic: str, text: str) -> None:
     log.add("warn", f"Nieobsługiwany temat polecenia: {topic}")
 
 
+class DeviceLog:
+    """Dziennik z nazwą urządzenia przed komunikatem - w panelu widać, które z trzech się odezwało."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def add(self, level: str, message: str, detail: str | None = None) -> None:
+        log.add(level, f"[{self.name}] {message}", detail)
+
+
 mqtt_mgr = MqttManager(log, on_message=handle_command)
+site_mqtt = {cn: MqttManager(DeviceLog(cn)) for cn in (GAS_ID, DOOR_ID)}
+site_lock = threading.Lock()
+
+
+def site_connected() -> bool:
+    return all(m.state == "connected" for m in site_mqtt.values())
+
+
+def connect_site(main: dict) -> None:
+    """Tlen i drzwi łączą się z tym samym brokerem, ale zawsze własnymi certyfikatami (mTLS)."""
+    for cn, base in ((GAS_ID, GAS_BASE), (DOOR_ID, DOOR_BASE)):
+        res = site_mqtt[cn].connect({**main, "client_cert": cn, "username": cn, "password": "",
+                                     "client_id": f"{cn}-{socket.gethostname()[:6]}",
+                                     "status_topic": f"{base}/state", "command_topic": ""})
+        if not res["ok"] and "Brak certyfikatu klienta" in res["error"]:
+            log.add("warn", f"Brak certyfikatu {cn} - uruchom ./scripts/generate-certs.sh i połącz ponownie")
+    with site_lock:
+        site.announce_door()
+
+
+def disconnect_site() -> None:
+    for m in site_mqtt.values():
+        m.disconnect(quiet=True)
+
+
 publisher = Publisher()
 
 app = FastAPI(title="Symulator bramy GW-HVK sali operacyjnej")
@@ -256,6 +314,16 @@ def defaults():
     return {**DEFAULTS, "client_certs": available_client_certs()}
 
 
+def site_state() -> dict:
+    with site_lock:
+        p = site.pressure
+        return {"connected": site_connected(), "door": site.door, "active": site.active(),
+                "last": site_history[-1] if site_history else None, "history": [x["v"] for x in site_history],
+                "pressure": {"unit": p.unit, "setpoint": p.setpoint, "alarm_low": p.alarm_low,
+                             "alarm_high": p.alarm_high, "decimals": p.decimals},
+                "gas_topic": f"{GAS_BASE}/tele/p_kpa", "door_topic": f"{DOOR_BASE}/evt/door"}
+
+
 @app.get("/api/state")
 def state(after: int = 0):
     with history_lock:
@@ -274,6 +342,7 @@ def state(after: int = 0):
             "last": hist[-1] if hist else None,
             "active": device.active(),
         },
+        "site": site_state(),
         "history": hist,
         "events": log.since(after),
     }
@@ -283,7 +352,10 @@ def state(after: int = 0):
 def connect(req: ConnectReq):
     publisher.running = False
     device.last_status = {k: "OK" for k in device.metrics}
+    disconnect_site()
     res = mqtt_mgr.connect(req.model_dump())
+    if res["ok"] and req.tls:   # na 1883 (dowód „przed”) te urządzenia nie mają kont
+        connect_site(req.model_dump())
     return JSONResponse(res, status_code=200 if res["ok"] else 400)
 
 
@@ -291,6 +363,7 @@ def connect(req: ConnectReq):
 def disconnect():
     publisher.running = False
     mqtt_mgr.disconnect()
+    disconnect_site()
     return {"ok": True}
 
 
@@ -341,6 +414,14 @@ def sensor_disturb(req: DisturbReq):
         log.add("error", device.disturb(req.kind))
     elif req.kind in FAILURES:
         log.add("warn", f"AWARIA: {device.disturb(req.kind)}")
+    elif req.kind in EVENTS:
+        if not site_connected():
+            return JSONResponse({"ok": False, "error": "Czujnik tlenu i drzwi nie są połączone (potrzebne mTLS)"},
+                                status_code=400)
+        level, name = {"normal": ("info", "Zdarzenie"), "attack": ("error", "ATAK"),
+                       "failure": ("warn", "AWARIA")}[EVENTS[req.kind]["group"]]
+        with site_lock:
+            log.add(level, f"{name}: {site.trigger(req.kind)}")
     else:
         return JSONResponse({"ok": False, "error": "Nieznany scenariusz"}, status_code=400)
     if not publisher.running:
@@ -350,6 +431,8 @@ def sensor_disturb(req: DisturbReq):
 
 @app.post("/api/sensor/reset")
 def sensor_reset():
+    with site_lock:
+        site.reset()
     log.add("ok", device.reset())
     return {"ok": True}
 
