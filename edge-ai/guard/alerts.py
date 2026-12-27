@@ -39,17 +39,27 @@ ALERTS = {
                           "Sprawdź, czy tryb zmienił personel. Przed zabiegiem wróć do trybu „operacja”."),
     "mode_septic_negative": Alert("mode", "TRYB: septyczny (podciśnienie)",
                                   "Sprawdź, czy tryb zmienił personel. Przed zwykłym zabiegiem wróć do trybu „operacja”."),
+    # Oxygen and the door of the OT server room (oxygen.py).
+    "o2_door": Alert("attack", "MOŻLIWY ATAK: drzwi serwerowni i spadek ciśnienia tlenu",
+                     "Sprawdź ciśnienie na panelu alarmowym gazów (GAZ-04). Wyślij kogoś do serwerowni OT "
+                     "i sprawdź w kontroli dostępu (KD-03), kto wszedł."),
+    "o2_pressure": Alert("failure", "AWARIA: nietypowe ciśnienie tlenu (GAZ-05)",
+                         "Potwierdź ciśnienie na panelu alarmowym gazów (GAZ-04). Jeśli spada, powiadom oddziały "
+                         "i przygotuj rampę rezerwową (GAZ-02)."),
     # The models see an anomaly, but it does not look like any known event.
     "anomaly": Alert("anomaly", "NIEZNANE ZDARZENIE: nietypowy stan sali", "Sprawdź salę i centralę wentylacyjną."),
     "mismatch": Alert("mismatch", "NIEZNANE ZDARZENIE: pomiary nie pasują do siebie",
                       "Porównaj odczyty z panelem sali (HVK-07), sprawdź czujniki i logi brokera."),
     # Rules, without AI.
     "bad_value": Alert("bad_value", "BŁĘDNY ODCZYT: wartość niemożliwa albo uszkodzona",
-                       _DISTRUST + "Sprawdź czujnik i bramę HVK-08."),
+                       _DISTRUST + "Sprawdź czujnik i urządzenie, które wysyła jego dane."),
     "old_seq": Alert("old_seq", "MOŻLIWY ATAK: powtórzony albo stary numer seq",
-                     "Sprawdź w logach brokera, kto jeszcze publikuje w tematach bramy."),
+                     "Sprawdź w logach brokera, kto jeszcze publikuje w tematach tego urządzenia."),
     "no_data": Alert("no_data", "BRAK DANYCH z bramy (HVK-08)",
                      "Sprawdź bramę HVK-08 i sieć. Do tego czasu odczytuj Δp na panelu sali (HVK-07)."),
+    "o2_no_data": Alert("no_data", "BRAK DANYCH o ciśnieniu tlenu (GAZ-05)",
+                        "Sprawdź czujnik esp-gaz-p-03 i sieć. Do tego czasu odczytuj ciśnienie na panelu alarmowym "
+                        "gazów (GAZ-04)."),
 }
 ALL_CLEAR = "Praca normalna"
 ORDER = list(ALERTS)

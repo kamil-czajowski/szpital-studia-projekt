@@ -28,9 +28,10 @@ CERT_DIR="$(cd "$(dirname "$0")/.." && pwd)/certs"
 DAYS_ROOT=7300
 DAYS_ISSUING=3650
 DAYS_LEAF=825
-# Tożsamości z inwentaryzacji (docs/02 § 6), Strażnik AI z etapu 5, kolektor historiana (historian-01)
+# Tożsamości z inwentaryzacji (docs/02 § 6; esp-gaz-p-03 = czujnik ciśnienia tlenu, kd-srv-01 = kontrola
+# dostępu), Strażnik AI z etapu 5, kolektor historiana (historian-01)
 # oraz klienci testu HVK-01 z etapu 4 (test-HVK01/)
-CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 ai-guard-01 historian-01 monitor-01 test-injector-01}"
+CLIENTS="${CLIENTS:-gw-hvk-01 nodered-01 esp-gaz-p-03 kd-srv-01 ai-guard-01 historian-01 monitor-01 test-injector-01}"
 # Usługi HTTPS w sieci OT: historian InfluxDB (OT-03, HTTPS 8086 - przepływ F-16 w docs/02)
 SERVICES="${SERVICES:-influxdb}"
 SUBJ="/C=PL/O=Smart-Med Lab"

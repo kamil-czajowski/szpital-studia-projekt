@@ -1,6 +1,8 @@
 """Smart-Med AI guard (ai-guard-01): reads telemetry from EMQX over mTLS, raises alarms.
 
-Reads:   smartmed/hvk/+/+/tele/#
+Reads:   smartmed/hvk/+/+/tele/#   operating rooms (monitor.py)
+         smartmed/gaz/+/+/tele/#   oxygen pressure (oxygen.py)
+         smartmed/kd/+/+/evt/#     door of the OT server room (oxygen.py)
 Writes:  smartmed/mon/<place>/ai-guard-01/{ai/anomaly_score, evt/alarm, state}
 It has no right to publish commands (cmd), so it cannot control the ventilation.
 """
@@ -21,11 +23,12 @@ from guard.correlation import Correlation
 from guard.detector import Detector
 from guard.events import EventNetwork
 from guard.monitor import Monitor
+from guard.oxygen import DOOR_PLACE, OxygenModel, OxygenWatch
 
 HERE = Path(__file__).resolve().parent
 CN = os.getenv("GUARD_CN", "ai-guard-01")
 BASE = f"smartmed/mon/{os.getenv('GUARD_PLACE', 'serwerownia-ot')}/{CN}"
-TELEMETRY = "smartmed/hvk/+/+/tele/#"
+TOPICS = ["smartmed/hvk/+/+/tele/#", "smartmed/gaz/+/+/tele/#", "smartmed/kd/+/+/evt/#"]
 
 lock = threading.Lock()
 history: deque = deque(maxlen=50)
@@ -58,8 +61,10 @@ def on_event(event: dict) -> None:
     if kind == "score":
         publish("ai/anomaly_score", {"ts": event["ts"], "v": event["score"], "u": "x_threshold", "q": "good",
                                      "seq": event["seq"], "src": source, "anomaly": event["anomaly"],
-                                     "kmeans": event["kmeans"], "correlation": event["correlation"],
-                                     "status": event["status"], "todo": event["todo"]})
+                                     **event["models"], "status": event["status"], "todo": event["todo"]})
+        return
+    if kind == "door":
+        log(f"DRZWI  {source}  {event['door']}: {'otwarte' if event['state'] == 'open' else 'zamknięte'}")
         return
     if kind == "gap":
         log(f"UWAGA  {source}  luka w numeracji: {event['detail']}")
@@ -76,21 +81,22 @@ def on_event(event: dict) -> None:
 MODELS = HERE.parent / "models"
 monitor = Monitor(Detector(MODELS / "model_int8.json"), Correlation(MODELS / "correlation_int8.json"),
                   EventNetwork(MODELS / "events_int8.json"), on_event)
+oxygen = OxygenWatch(OxygenModel(MODELS / "oxygen_int8.json"), on_event)
 
 
 def on_connect(c, userdata, flags, reason, properties) -> None:
     if reason.is_failure:
         return broker_problem(f"odrzucone ({reason})")
     broker.update(connected=True, problem=None)
-    c.subscribe(TELEMETRY, qos=1)
+    c.subscribe([(topic, 1) for topic in TOPICS])
     c.publish(f"{BASE}/state", "online", qos=1, retain=True)
-    log(f"Połączono z brokerem (mTLS, CN={CN}), subskrypcja {TELEMETRY}")
+    log(f"Połączono z brokerem (mTLS, CN={CN}), subskrypcje: {', '.join(TOPICS)}")
 
 
 def on_subscribe(c, userdata, mid, reasons, properties) -> None:
-    for reason in reasons:
+    for topic, reason in zip(TOPICS, reasons):
         if reason.is_failure:
-            log(f"Broker odrzucił subskrypcję {TELEMETRY}: {reason} (sprawdź acl.conf)")
+            log(f"Broker odrzucił subskrypcję {topic}: {reason} (sprawdź acl.conf)")
 
 
 def on_disconnect(c, userdata, flags, reason, properties) -> None:
@@ -102,15 +108,41 @@ def on_connect_fail(c, userdata) -> None:
 
 
 def on_message(c, userdata, msg) -> None:
-    _, _, room, device, _, metric = (msg.topic.split("/", 5) + [""] * 6)[:6]
+    _, zone, place, device, _, metric = (msg.topic.split("/", 5) + [""] * 6)[:6]
     try:
         payload = json.loads(msg.payload)
     except (ValueError, RecursionError):
         payload = None
     if not isinstance(payload, dict):
         payload = {}  # not JSON: the monitor reports it as a bad value
+    name, now = f"{place}/{device}", time.monotonic()
     with lock:
-        monitor.message(f"{room}/{device}", metric, payload, time.monotonic())
+        if zone == "hvk":
+            monitor.message(name, metric, payload, now)
+        elif zone == "gaz" and metric == "p_kpa":
+            oxygen.message(name, payload, now)
+        elif zone == "kd" and place == DOOR_PLACE and metric == "door":
+            oxygen.door(name, payload, now)
+
+
+def alarm_list(source) -> list[dict]:
+    return [{"title": ALERTS[key].title, "cause": ALERTS[key].cause, "detail": detail, "advice": ALERTS[key].advice}
+            for key, detail in source.alarms.items()]
+
+
+def oxygen_snapshot() -> dict | None:
+    if not oxygen.sensors:
+        return None
+    now = time.monotonic()
+    open_ago = None if oxygen.last_open_at is None else round(now - oxygen.last_open_at)
+    return {
+        "normal": oxygen.model.normal,
+        "door": {"known": oxygen.door_known, "open": oxygen.door_open, "open_ago": open_ago,
+                 "recent": oxygen.door_recent(now), "alarms": [a for s in oxygen.doors.values() for a in alarm_list(s)]},
+        "sensors": [{"name": s.name, "pressure": s.pressure, "samples": s.samples, "anomalies": s.anomalies,
+                     "seq_gaps": s.seq_gaps, "alarms": alarm_list(s), "scores": [[v] for v in s.scores]}
+                    for s in sorted(oxygen.sensors.values(), key=lambda s: s.name)],
+    }
 
 
 def snapshot() -> dict:
@@ -121,10 +153,10 @@ def snapshot() -> dict:
             "sources": [{
                 "name": s.name, "values": s.values, "expected": s.expected, "samples": s.samples, "anomalies": s.anomalies,
                 "seq_gaps": s.seq_gaps, "false_metrics": s.false_metrics,
-                "alarms": [{"title": ALERTS[key].title, "cause": ALERTS[key].cause, "detail": detail,
-                            "advice": ALERTS[key].advice} for key, detail in s.alarms.items()],
+                "alarms": alarm_list(s),
                 "scores": list(s.scores),
             } for s in sorted(monitor.sources.values(), key=lambda s: s.name)],
+            "oxygen": oxygen_snapshot(),
             "history": list(history),
         }
 
@@ -169,6 +201,7 @@ def main() -> None:
         time.sleep(1)
         with lock:
             monitor.tick(time.monotonic())
+            oxygen.tick(time.monotonic())
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ scripts/wireshark-live.sh podgląd ruchu MQTT na żywo w Wiresharku
 scripts/capture-to-file.sh zapis ruchu do pliku .pcap (alternatywa)
 scripts/scada.sh          klient SCADA nodered-01 (mosquitto_sub/pub) przez mTLS
 scripts/hvk01-post.sh     powtórzenie testu HVK-01 z etapu 4 (wariant „po”) na tym brokerze
-simulator/                symulator bramy GW-HVK sali operacyjnej OR1 – 4 parametry (Python, FastAPI, paho-mqtt, MQTT 5) z panelem WWW
+simulator/                symulator bramy GW-HVK sali operacyjnej OR1 – 4 parametry, a także czujnika tlenu i drzwi serwerowni (Python, FastAPI, paho-mqtt, MQTT 5) z panelem WWW
 sniffer/                  kontener z tcpdump podpięty do sieci brokera
 historian/telegraf/       kolektor MQTT -> InfluxDB (tożsamość historian-01, tylko odczyt z brokera)
 historian/influxdb/       skrypt tworzący tokeny InfluxDB z minimalnymi uprawnieniami (Telegraf: zapis, Grafana: odczyt)
@@ -51,10 +51,21 @@ Scenariusz to szpital (docs/00): symulator odgrywa **bramę GW-HVK** (`gw-hvk-01
 
 Każda wiadomość ma postać `{"ts":"…","v":15.2,"u":"Pa","q":"good","seq":42}` – w jednym cyklu brama wysyła 4 publikacje z tym samym `ts` i `seq`.
 
+Panel odgrywa też dwa urządzenia spoza sali. Każde łączy się z brokerem osobno, własnym certyfikatem, razem z bramą (przyciski **Połącz** i **Start**, tylko mTLS):
+
+| Temat | Urządzenie | Treść |
+|---|---|---|
+| `smartmed/gaz/zsw-bo/esp-gaz-p-03/tele/p_kpa` | czujnik ciśnienia tlenu w bloku operacyjnym (GAZ-05) | ciśnienie [kPa], norma 400, zwykły próg alarmu < 320 / > 480 |
+| `smartmed/kd/serwerownia-ot/kd-srv-01/evt/door` | serwer kontroli dostępu, drzwi serwerowni (KD-02, KD-03) | `"state":"open"` albo `"closed"`, wysyłane tylko przy zmianie |
+
+Służą do pokazania, że Strażnik AI łączy dwa zdarzenia, które osobno są normalne (sekcja **3** w panelu, opis w [`edge-ai/README.md`](../edge-ai/README.md#drzwi-serwerowni-i-tlen)).
+
 | Tożsamość (CN certyfikatu = login) | Certyfikat (8883) | Hasło (tylko 1883) | Rola |
 |---|---|---|---|
 | `gw-hvk-01` | `certs/clients/gw-hvk-01.crt` | `DEVICE_PASSWORD` w `.env` | brama GW-HVK sali operacyjnej (urządzenie; symulator) |
 | `nodered-01` | `certs/clients/nodered-01.crt` | `SCADA_PASSWORD` w `.env` | Node-RED – nadzór SCADA/BMS, jedyny wydawca poleceń |
+| `esp-gaz-p-03` | `certs/clients/esp-gaz-p-03.crt` | – | czujnik ciśnienia tlenu (symulator): tylko publikuje `tele` i `state` we własnej gałęzi |
+| `kd-srv-01` | `certs/clients/kd-srv-01.crt` | – | kontrola dostępu (symulator): tylko publikuje `evt` i `state` we własnej gałęzi |
 | `ai-guard-01` | `certs/clients/ai-guard-01.crt` | – | Strażnik AI z etapu 5: czyta telemetrię, publikuje tylko w `smartmed/mon/+/ai-guard-01/` |
 | `historian-01` | `certs/clients/historian-01.crt` | – | kolektor historiana (Telegraf): tylko subskrybuje `tele`, `evt`, `state` i wynik Strażnika AI (sekcja 11) |
 | `monitor-01`, `test-injector-01` | `certs/clients/<CN>.crt` | – | tożsamości testu HVK-01 z etapu 4 (sekcja 8) |
@@ -120,7 +131,7 @@ Skrypt (`openssl`, klucze EC P-256/P-384) buduje dwupoziomowe PKI zgodne z [ADR-
 1. **Root CA** – `root-ca.key` i samopodpisany `ca.crt` („Smart-Med Lab Root CA”, `pathlen:1`). Klucz Root CA **nie trafia do żadnego kontenera** – w środowisku docelowym leży offline (sejf). Służy tylko do podpisania Issuing CA.
 2. **Issuing CA** – `issuing-ca.key` i `issuing-ca.crt` podpisany przez Root CA (`pathlen:0`, nie może wystawić kolejnego CA). To on podpisuje certyfikaty brokera i urządzeń. `ca-chain.crt` = Issuing CA + Root CA.
 3. **Certyfikat serwera** – `server.key` i `server.crt` (CN=emqx, `extendedKeyUsage=serverAuth`, `subjectAltName`: `emqx`, `localhost`, `127.0.0.1`). `server.crt` zawiera też Issuing CA, więc klient, który ufa tylko Root CA, zbuduje pełny łańcuch.
-4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `ai-guard-01`, `historian-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
+4. **Certyfikaty klientów** – `certs/clients/<CN>.key` i `<CN>.crt` (`extendedKeyUsage=clientAuth`) dla `gw-hvk-01`, `nodered-01`, `esp-gaz-p-03`, `kd-srv-01`, `ai-guard-01`, `historian-01`, `monitor-01`, `test-injector-01`. **CN = login na brokerze.** Kolejne urządzenie: `CLIENTS="nowe-urzadzenie" ./scripts/generate-certs.sh` (istniejące PKI zostaje).
 5. **Certyfikaty usług HTTPS** – `certs/services/influxdb.key` i `influxdb.crt` (CN=influxdb, `serverAuth`, SAN: `influxdb`, `localhost`, `127.0.0.1`) dla historiana. Przy istniejącym PKI skrypt dogeneruje go przy zwykłym uruchomieniu.
 
 Sprawdzenie:
@@ -219,6 +230,7 @@ Pełna treść znajduje się w `emqx/acl.conf`. Do sprawozdania skopiuj listing 
 
 - **`gw-hvk-01`** (brama sal operacyjnych) ma prawo **zapisu (publish)** wyłącznie we **własnej gałęzi** (`<id-urządzenia>` = jej CN): pomiary `tele/…`, alarmy `evt/…`, potwierdzenia poleceń `ack/…` i stan `state` (online/offline, także LWT). Symbol `+` na poziomie `<obiekt>` obejmuje wszystkie sale obsługiwane przez bramę (`or1`, `or3`…). Ma prawo **odczytu (subscribe)** tylko poleceń adresowanych do siebie (`cmd/#`). Przejęta brama nie wyda więc polecenia innemu urządzeniu, nie podrobi pomiarów innej strefy (np. ciśnienia tlenu `smartmed/gaz/…`) i nie podsłucha reszty szpitala.
 - **`nodered-01`** (Node-RED – nadzór SCADA/BMS) ma **odczyt** całego drzewa `smartmed/#` i **zapis** wyłącznie do tematów poleceń `cmd/…` stref, które przyjmują polecenia (HVK, HVO). **Nie może publikować w `tele/…`**, więc nie podrobi pomiaru żadnego urządzenia (integralność danych). Strefy gazów medycznych i zasilania nie przyjmują poleceń w ogóle (ADR-02), więc nie ma dla nich reguły `cmd`.
+- **`esp-gaz-p-01…10`, `esp-gaz-c-01…04`** (węzły tlenu) i **`kd-srv-01`** (kontrola dostępu) – tylko **zapis**, każde we własnej gałęzi. Dla węzłów tlenu wystarcza jedna reguła z `${username}`, czyli CN certyfikatu.
 - **Walidacja w bramie (warstwa aplikacji):** ACL decyduje, *kto* może wysłać polecenie; brama dodatkowo sprawdza *treść* – zmiana trybu sali wymaga dwóch różnych zatwierdzających (`approved_by`, ADR-06) i rosnącego `seq` (ochrona przed powtórzeniem). Odrzucenie trafia na `ack/mode` z `"result":"rejected"`.
 - **`ai-guard-01`** (Strażnik AI) – **odczyt** telemetrii i zdarzeń, **zapis** tylko we własnej gałęzi `smartmed/mon/…`. Nie ma prawa do `cmd`, więc nawet przejęty nie zmieni nastaw wentylacji.
 - **`monitor-01`** – odbiornik testu HVK-01 z etapu 4: tylko czyta telemetrię sali OR3. **`test-injector-01`** ma ważny certyfikat, ale żadnej reguły – więc nic nie może.
@@ -294,7 +306,7 @@ Filtry: `tls`, `tcp.port == 8883`, `tls.handshake`, `tls.app_data`.
    ```bash
    docker compose logs -f emqx | grep --line-buffered -E 'denied|not_authorized|authentication_failure'
    ```
-2. W panelu symulatora (połączony jako `gw-hvk-01`), sekcja **3. Test uprawnień (ACL)**: kliknij **brama → polecenie ✕** (temat `smartmed/hvk/or1/gw-hvk-01/cmd/mode`, QoS 1) → **Publikuj**.
+2. W panelu symulatora (połączony jako `gw-hvk-01`), sekcja **4. Test uprawnień (ACL)**: kliknij **brama → polecenie ✕** (temat `smartmed/hvk/or1/gw-hvk-01/cmd/mode`, QoS 1) → **Publikuj**.
    Brama próbuje sama wydać polecenie zmiany trybu sali, choć polecenia może wyłącznie odbierać. Drugi przykład: **fałszywe ciśnienie O₂ ✕** – brama wentylacji próbuje podrobić pomiar ciśnienia tlenu w strefie gazów medycznych.
 3. W logach EMQX pojawią się wpisy:
    ```
@@ -360,6 +372,7 @@ Skrypt odtwarza kolejność z `test-HVK01/post-mtls-acl/` (brama `gw-hvk-01` seq
 | `bind source path does not exist: .../certs/ca.crt` | Najpierw `./scripts/generate-certs.sh`. Jeśli pliki istnieją, a błąd nadal występuje, ponów `docker compose up -d` (Docker Desktop czasem odświeża widok katalogu z opóźnieniem). |
 | `bind source path does not exist: .../ai-guard-01.crt` albo `Broker odrzucił subskrypcję` w `docker logs ai-guard` | Lab był uruchomiony przed dodaniem Strażnika AI. Dogeneruj certyfikat i wczytaj nowe ACL: `docker compose down && ./scripts/generate-certs.sh && docker compose up -d --build`. |
 | Monit Strażnika AI w Grafanie pokazuje „brak danych”, a jego panel <http://localhost:8001> działa | Telegraf działa jeszcze ze starą konfiguracją. Po pobraniu zmian: `docker compose up -d --build && docker compose restart telegraf`. |
+| Panel, sekcja 3: „niepołączone (tylko mTLS)”, w dzienniku `Brak certyfikatu esp-gaz-p-03` | Lab był uruchomiony przed dodaniem tlenu i drzwi. Dogeneruj certyfikaty i wczytaj nowe ACL: `docker compose down && ./scripts/generate-certs.sh && docker compose up -d --build`, potem **Połącz**. |
 | `emqx-broker` nie jest `healthy` | `docker compose logs emqx` — najczęściej błąd w `emqx.conf` lub `acl.conf` (każda reguła musi kończyć się kropką). |
 | Wireshark: „Couldn't run dumpcap” / brak uprawnień | Wyloguj się i zaloguj ponownie (grupa `wireshark`) albo użyj `./scripts/capture-to-file.sh plain`, a potem `wireshark captures/<plik>.pcap` (otwarcie pliku nie wymaga uprawnień). |
 | Wireshark pusty | Ruch pojawia się dopiero po akcji w panelu. Przy TLS najpierw uruchom skrypt, potem kliknij **Połącz**. |
@@ -414,7 +427,7 @@ Koszyk `telemetria`, organizacja `smartmed`, domyślna retencja 30 dni. Tagi poc
 | Measurement | Temat | Pola | Tagi |
 |---|---|---|---|
 | `telemetry` | `…/tele/<metryka>` | `v` (wartość), `seq` | `zone`, `room`, `device`, `metric`, `unit`, `quality` |
-| `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `diagnosis`, `title`, `detail`, `advice`, `status`, `todo`, `src` (Strażnik AI) | `zone`, `room`, `device`, `event` |
+| `event` | `…/evt/<zdarzenie>` | `state`, `metric`, `v`, `u`, `seq` (brama) albo `state`, `cause`, `diagnosis`, `title`, `detail`, `advice`, `status`, `todo`, `src` (Strażnik AI) albo `state`, `door`, `seq` (drzwi serwerowni) | `zone`, `room`, `device`, `event` |
 | `device_state` | `…/state` | `value` = `online`/`offline` | `zone`, `room`, `device` |
 | `ai_score` | `smartmed/mon/…/ai/<wynik>` | `v` (wynik / próg), `kmeans` (stan sali), `correlation` (zgodność czujników), `anomaly`, `seq`, `status` (co się dzieje w sali), `todo` (co zrobić) | `zone`, `room`, `device`, `metric`, `src` |
 
@@ -450,6 +463,7 @@ Zmienne **Sala** i **Brama** u góry wybierają urządzenie. Panele:
 | Góra dashboardu | monit Strażnika AI: co się dzieje w sali (zielony – praca normalna, fioletowy – atak, czerwony – awaria, niebieski – zmiana trybu), co zrobić i czy kontener `ai-guard` działa |
 | Stan bieżący | stan bramy (ONLINE/OFFLINE z LWT) i ostatnie wartości 4 parametrów; kolor = poza/w paśmie alarmowym |
 | Przebiegi parametrów sali | wykresy Δp, temperatury, wilgotności i nawiewu z progami alarmu (linie przerywane); przerwa w danych > 10 s jest widoczna jako dziura w linii; czas ataku jest zaznaczony na fioletowo, a awarii i innych alarmów na czerwono (włączniki **Ataki** i **Awarie i inne alarmy** u góry) |
+| Tlen medyczny i drzwi serwerowni OT | osobny monit Strażnika AI dla tlenu, stan drzwi i wykres ciśnienia; pomarańczowe tło = drzwi otwarte, fioletowe = możliwy atak, czerwone = awaria; tabela alarmów |
 | Zdarzenia bramy i ciągłość danych | tabela `evt/alarm`; liczba wiadomości na minutę (norma 30 na metrykę, 120 razem); liczniki powtórzonych/cofniętych numerów `seq` (replay, wstrzyknięcie) i luk w numeracji (zgubione wiadomości) |
 | Strażnik AI (etap 5) | wyniki obu modeli, które wykrywają anomalie: stan (K-means) i zgodność czujników (sieć korelacji), alarm > 1; tabela alarmów: zdarzenie, opis, co zrobić i wartości próbki, „koniec” = alarm zamknięty. Dane z kontenera `ai-guard` (katalog `edge-ai`, panel <http://localhost:8001>); puste, gdy Strażnik nie działa |
 

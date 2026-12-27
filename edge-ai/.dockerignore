@@ -3,4 +3,5 @@
 !models/model_int8.json
 !models/correlation_int8.json
 !models/events_int8.json
+!models/oxygen_int8.json
 **/__pycache__

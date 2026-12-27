@@ -1,6 +1,6 @@
 # IoT — Etap 3: bezpieczeństwo komunikacji MQTT
 
-Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symulator bramy GW-HVK sali operacyjnej OR1** (4 parametry: Δp, temperatura, wilgotność, przepływ nawiewu; tematy `smartmed/hvk/or1/gw-hvk-01/...`) z panelem WWW, uruchamiane przez Docker Compose. Odczyty zapisuje **historian OT-03** (Telegraf → **InfluxDB 2**), a prezentuje je **Grafana** z gotowym dashboardem sali.
+Broker **EMQX 5.8** (mTLS z certyfikatem klienta, CN = login, ACL) oraz **symulator bramy GW-HVK sali operacyjnej OR1** (4 parametry: Δp, temperatura, wilgotność, przepływ nawiewu; tematy `smartmed/hvk/or1/gw-hvk-01/...`) z panelem WWW, uruchamiane przez Docker Compose. Symulator odgrywa też dwa urządzenia spoza sali, każde z własnym certyfikatem: czujnik ciśnienia tlenu (`esp-gaz-p-03`) i kontrolę dostępu z drzwiami serwerowni (`kd-srv-01`). Odczyty zapisuje **historian OT-03** (Telegraf → **InfluxDB 2**), a prezentuje je **Grafana** z gotowym dashboardem sali.
 
 ## Szybki start
 

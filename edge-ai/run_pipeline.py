@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
 from src.log_import import import_repository_logs
 from src.dataset import generate_splits
 from src.model import train_and_evaluate
+from src.oxygen import train as train_oxygen
 from src.integrity_guard import analyse_imported_telemetry
 
 
@@ -22,6 +23,7 @@ def main() -> None:
     findings = analyse_imported_telemetry(imported_path, ROOT / "reports" / "integrity_findings.json")
     split_sizes = generate_splits(ROOT / "data" / "generated")
     metrics = train_and_evaluate(ROOT / "data" / "generated", ROOT / "models", ROOT / "reports")
+    train_oxygen(ROOT / "models" / "oxygen_int8.json")
     firmware_header = ROOT / "firmware" / "edge_ai_esp32" / "model_int8.h"
     firmware_header.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "models" / "model_int8.h", firmware_header)

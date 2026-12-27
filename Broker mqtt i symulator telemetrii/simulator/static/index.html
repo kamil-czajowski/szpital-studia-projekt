@@ -127,9 +127,44 @@
     <p class="stats" id="stats"></p>
   </section>
 
+  <!-- ======================= TLEN I DRZWI ======================= -->
+  <section class="card" id="siteCard">
+    <div class="card-head">
+      <h2>3. Tlen medyczny i serwerownia OT</h2>
+      <span class="mode-pill" id="sitePill">—</span>
+    </div>
+    <div class="metrics">
+      <div class="metric" id="m-p_kpa">
+        <div class="metric-head"><span class="metric-name">Ciśnienie tlenu</span><span class="badge">—</span></div>
+        <div class="value"><span class="v">—</span><span class="unit">kPa</span></div>
+        <div class="meta"></div><canvas></canvas><code></code>
+      </div>
+      <div class="metric" id="m-door">
+        <div class="metric-head"><span class="metric-name">Drzwi serwerowni</span></div>
+        <div class="value"><span class="v">—</span></div>
+        <div class="meta">wysyłane tylko przy zmianie</div><code></code>
+      </div>
+    </div>
+    <div class="scenarios">
+      <div class="scn normal">
+        <h3>NORMALNE <small>każde z osobna to codzienność – Strażnik ma milczeć</small></h3>
+        <div class="actions" id="siteNormal"></div>
+      </div>
+      <div class="scn attack">
+        <h3>ATAK <small>to samo, ale razem – tu Strażnik ma zgłosić alarm</small></h3>
+        <div class="actions" id="siteAttack"></div>
+      </div>
+      <div class="scn failure">
+        <h3>AWARIA <small>duży spadek ciśnienia, także bez otwartych drzwi</small></h3>
+        <div class="actions" id="siteFailure"></div>
+      </div>
+      <div class="scn-foot"><span id="siteEvents" class="active-events"></span></div>
+    </div>
+  </section>
+
   <!-- ======================= TEST ACL ======================= -->
   <section class="card" id="aclCard">
-    <h2>3. Test uprawnień (ACL)</h2>
+    <h2>4. Test uprawnień (ACL)</h2>
     <p class="hint">Wyślij wiadomość na temat, do którego zalogowane konto nie ma prawa. Przy QoS 1 broker odpowie
       <code>PUBACK 0x87 Not authorized</code>, a w logach EMQX pojawi się wpis o odmowie.</p>
     <div class="chips" id="pubPresets"></div>
@@ -154,7 +189,7 @@
   <!-- ======================= DZIENNIK ======================= -->
   <section class="card" id="logCard">
     <div class="card-head">
-      <h2>4. Dziennik zdarzeń</h2>
+      <h2>5. Dziennik zdarzeń</h2>
       <div class="log-tools">
         <label class="check inline"><input type="checkbox" id="hideTelemetry"> ukryj pomiary</label>
         <button id="btnClear" class="btn small ghost">Wyczyść</button>

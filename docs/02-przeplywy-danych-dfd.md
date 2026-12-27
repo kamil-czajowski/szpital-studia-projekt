@@ -206,7 +206,7 @@ smartmed/hvk/or8/gw-hvk-01/cmd/mode            {"ts":"…","mode":"septic_negati
 smartmed/hvk/or8/gw-hvk-01/ack/mode            {"ts":"…","req":"CHG-0142","result":"accepted"}
 smartmed/gaz/zsw-bo/esp-gaz-p-03/tele/p_kpa    {"ts":"…","v":402.5,"u":"kPa","q":"good","seq":99812}
 smartmed/gaz/stacja-o2/esp-gaz-c-01/tele/o2_pct
-smartmed/kd/serwerownia-ot/kd-srv-01/evt/door  {"ts":"…","state":"open","door":"D-OT-01"}
+smartmed/kd/serwerownia-ot/kd-srv-01/evt/door  {"ts":"…","state":"open","door":"D-OT-01","seq":12}
 smartmed/mon/serwerownia-ot/ai-guard-01/ai/anomaly_score
 smartmed/gaz/zsw-bo/esp-gaz-p-03/state         "online" / "offline" (LWT, retained)
 ```
@@ -254,4 +254,4 @@ Zapis macierzy w pliku `acl.conf` brokera EMQX (reguły od góry, pierwsza pasuj
 {deny, all}.
 ```
 
-Fragmenty dla HVK-01 i Strażnika AI są wdrożone i przetestowane w [`Broker mqtt i symulator telemetrii/emqx/acl.conf`](../Broker%20mqtt%20i%20symulator%20telemetrii/emqx/acl.conf) (wyniki: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md)).
+Fragmenty dla HVK-01, węzłów tlenu, kontroli dostępu (`kd-srv-01`) i Strażnika AI są wdrożone i przetestowane w [`Broker mqtt i symulator telemetrii/emqx/acl.conf`](../Broker%20mqtt%20i%20symulator%20telemetrii/emqx/acl.conf) (wyniki: [`test-HVK01/post-mtls-acl-emqx/`](../test-HVK01/post-mtls-acl-emqx/README.md)).

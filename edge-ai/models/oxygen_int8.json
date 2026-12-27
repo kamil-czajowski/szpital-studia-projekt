@@ -1,0 +1,92 @@
+{
+ "model": "Smart-Med oxygen pressure and server room door",
+ "algorithm": "K-means, 6 centroids, trained on normal operation only",
+ "quantization": "INT8 inputs and centroids, INT32 squared distance",
+ "raw_features": [
+  "p_kpa",
+  "door_recent"
+ ],
+ "normal_kpa": 400.0,
+ "door_memory_seconds": 120.0,
+ "feature_mean": [
+  397.21888069211866,
+  0.2417389119236085,
+  0.0,
+  0.0
+ ],
+ "feature_std": [
+  6.141739685993592,
+  0.42813690612365635,
+  1.0,
+  1.0
+ ],
+ "input_quantization_scale": 0.06338166897152245,
+ "centroids_int8": [
+  [
+   -47,
+   -9,
+   0,
+   0
+  ],
+  [
+   -31,
+   -9,
+   0,
+   0
+  ],
+  [
+   -17,
+   -9,
+   0,
+   0
+  ],
+  [
+   4,
+   -9,
+   0,
+   0
+  ],
+  [
+   8,
+   -9,
+   0,
+   0
+  ],
+  [
+   7,
+   28,
+   0,
+   0
+  ]
+ ],
+ "centroids_readable": [
+  {
+   "p_kpa": 378.9,
+   "door_recent": -0.0
+  },
+  {
+   "p_kpa": 385.2,
+   "door_recent": -0.0
+  },
+  {
+   "p_kpa": 390.6,
+   "door_recent": -0.0
+  },
+  {
+   "p_kpa": 398.8,
+   "door_recent": -0.0
+  },
+  {
+   "p_kpa": 400.3,
+   "door_recent": -0.0
+  },
+  {
+   "p_kpa": 399.9,
+   "door_recent": 1.0
+  }
+ ],
+ "anomaly_threshold_int32": 225,
+ "training_samples": 111426,
+ "calibration_samples": 539913,
+ "threshold_quantile": 0.9999
+}
